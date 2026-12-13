@@ -13,7 +13,8 @@ final class TagRowView: NSView {
     init(selected: Int, onPick: @escaping (Int) -> Void) {
         self.selected = selected
         self.onPick = onPick
-        super.init(frame: NSRect(x: 0, y: 0, width: 20 + 7 * 14 + 6 * 9 + 14, height: 26))
+        let width: CGFloat = 186 // 20 inset + 7 dots of 14 + 6 gaps of 9 + 14
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 26))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
