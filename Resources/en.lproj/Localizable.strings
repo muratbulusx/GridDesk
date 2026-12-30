@@ -69,7 +69,10 @@
 "menu.redoAction" = "Redo %@";
 "undo.move" = "Move";
 "undo.moveIcons" = "Move Icons";
-"status.copying" = "Copying…";
+"status.copying" = "Copying";
+"status.moving" = "Moving";
+"status.compressing" = "Compressing";
+"status.percent" = "%1$@ %2$d%%";
 "error.one" = "“%@” couldn't be processed";
 "error.many" = "%d items couldn't be processed";
 "error.intoItself" = "A folder can't be copied or moved into itself.";

@@ -177,6 +177,58 @@ final class FileOpsTests: XCTestCase {
         XCTAssertFalse(FileOps.exists(dir.appendingPathComponent("a.zip")))
     }
 
+    // MARK: Progress
+
+    func testProgressCountsFinishedAndCurrentBytes() throws {
+        let a = try file("a", String(repeating: "a", count: 300)), b = try file("b/c", String(repeating: "b", count: 100))
+        let progress = JobProgress()
+        XCTAssertNil(progress.fraction)
+        progress.setSizes([a, dir.appendingPathComponent("b")])
+        XCTAssertEqual(progress.fraction, 0)
+        progress.update(150)
+        XCTAssertEqual(try XCTUnwrap(progress.fraction), 0.375, accuracy: 0.001)
+        progress.finish(a)
+        XCTAssertEqual(try XCTUnwrap(progress.fraction), 0.75, accuracy: 0.001)
+        progress.update(5000)
+        XCTAssertEqual(progress.fraction, 1)
+        XCTAssertTrue(FileOps.exists(b))
+    }
+
+    func testZipProgressLine() {
+        XCTAssertEqual(FileOps.bytesRead(in: "In: 2 files, 55312517 bytes; Out: 55312517 bytes, compression 0%"), 55_312_517)
+        XCTAssertNil(FileOps.bytesRead(in: "Current: src/a (1/2 bytes)"))
+        XCTAssertNil(FileOps.bytesRead(in: "bsdtar: x: Cannot stat"))
+    }
+
+    /// Big enough to take a few seconds, so the percentage has to move.
+    func testCompressReportsProgress() throws {
+        let big = dir.appendingPathComponent("big")
+        XCTAssertTrue(fm.createFile(atPath: big.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: big)
+        var chunk = Data(count: 1 << 20)
+        chunk.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+        for _ in 0..<200 { try handle.write(contentsOf: chunk) }
+        try handle.close()
+        let progress = JobProgress()
+        progress.setSizes([big])
+        let seen = Seen()
+        let timer = DispatchSource.makeTimerSource(queue: .global())
+        timer.schedule(deadline: .now() + 0.1, repeating: 0.1)
+        timer.setEventHandler { seen.add(progress.fraction ?? -1) }
+        timer.resume()
+        _ = try FileOps.compress([big], to: dir.appendingPathComponent("big.zip"), progress: progress)
+        timer.cancel()
+        XCTAssertTrue(seen.values.contains { $0 > 0.05 && $0 < 0.99 }, "\(seen.values)")
+        XCTAssertEqual(seen.values, seen.values.sorted())
+    }
+
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [Double] = []
+        var values: [Double] { lock.withLock { list } }
+        func add(_ v: Double) { lock.withLock { list.append(v) } }
+    }
+
     // MARK: Tags
 
     private let colours = ["Yok", "Gri", "Yeşil", "Mor", "Mavi", "Sarı", "Kırmızı", "Turuncu"]

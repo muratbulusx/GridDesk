@@ -41,6 +41,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     /// Shows `text` next to the icon while files are being copied; nil hides it.
     func setBusy(_ text: String?) {
+        // Digits of equal width, or the menu bar would jitter while the percentage counts up.
+        statusItem.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         statusItem.button?.title = text.map { " " + $0 } ?? ""
         statusItem.button?.imagePosition = text == nil ? .imageOnly : .imageLeading
     }

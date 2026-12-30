@@ -137,8 +137,8 @@ public enum FileOps {
 
     /// Copies `source` to `destination`, or to the next free name if that got taken meanwhile. A copy that fails
     /// half-way (disk full, unreadable file) is removed again.
-    public static func copy(_ source: URL, to destination: URL) throws -> URL {
-        try place(source, at: destination) { dest in
+    public static func copy(_ source: URL, to destination: URL, progress: JobProgress? = nil) throws -> URL {
+        try place(source, at: destination, progress) { dest in
             do {
                 try FileManager.default.copyItem(at: source, to: dest)
             } catch {
@@ -149,18 +149,21 @@ public enum FileOps {
     }
 
     /// Moves `source` to `destination`, or to the next free name if that got taken meanwhile.
-    public static func move(_ source: URL, to destination: URL) throws -> URL {
-        try place(source, at: destination) { try FileManager.default.moveItem(at: source, to: $0) }
+    public static func move(_ source: URL, to destination: URL, progress: JobProgress? = nil) throws -> URL {
+        try place(source, at: destination, progress) { try FileManager.default.moveItem(at: source, to: $0) }
     }
 
     /// Copies or moves `url` into `directory`. Returns nil when there is nothing to do (moving to where it is).
-    public static func transfer(_ url: URL, into directory: URL, copy: Bool) throws -> FileChange? {
+    public static func transfer(_ url: URL, into directory: URL, copy: Bool, progress: JobProgress? = nil) throws -> FileChange? {
         if !copy, sameLocation(url.deletingLastPathComponent(), directory) { return nil }
         let dest = uniqueURL(for: url.lastPathComponent, in: directory, isFolder: isPlainFolder(url))
-        return copy ? .created(try self.copy(url, to: dest)) : .moved(from: url, to: try move(url, to: dest))
+        return copy ? .created(try self.copy(url, to: dest, progress: progress))
+            : .moved(from: url, to: try move(url, to: dest, progress: progress))
     }
 
-    private static func place(_ source: URL, at destination: URL, _ body: (URL) throws -> Void) throws -> URL {
+    private static func place(_ source: URL, at destination: URL, _ progress: JobProgress?,
+                              _ body: (URL) throws -> Void) throws -> URL {
+        defer { progress?.finish(source) }
         guard exists(source) else { throw FileOpError.missing }
         let directory = destination.deletingLastPathComponent()
         // Without this check a copy keeps descending into itself until the path is too long.
@@ -172,7 +175,11 @@ public enum FileOps {
                 dest = uniqueURL(for: destination.lastPathComponent, in: directory, isFolder: isFolder)
             }
             do {
-                try body(dest)
+                if let progress {
+                    try progress.watching(source, arriveAt: dest) { try body(dest) }
+                } else {
+                    try body(dest)
+                }
                 return dest
             } catch where isNameTaken(error) {
                 continue // somebody else created it between the check and the copy
@@ -225,7 +232,7 @@ public enum FileOps {
     /// Zips `sources` (all in the same folder) and moves the finished archive to `destination`.
     /// The archive is built elsewhere, so no half-written file shows up on the desktop. bsdtar marks names as
     /// UTF-8 (zip and ditto don't, which garbles "ç" and "ş" on Windows) and adds no __MACOSX folder.
-    public static func compress(_ sources: [URL], to destination: URL) throws -> URL {
+    public static func compress(_ sources: [URL], to destination: URL, progress: JobProgress? = nil) throws -> URL {
         guard let first = sources.first else { throw FileOpError.missing }
         let fm = FileManager.default
         let temp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true)
@@ -242,11 +249,34 @@ public enum FileOps {
         let errors = Pipe()
         process.standardError = errors
         try process.run()
-        let output = errors.fileHandleForReading.readDataToEndOfFile()
+
+        // bsdtar answers SIGINFO with "In: 3 files, 1234 bytes; Out: …" on stderr.
+        let ask = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        ask.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        ask.setEventHandler { if process.isRunning { kill(process.processIdentifier, SIGINFO) } }
+        if progress != nil { ask.resume() } else { ask.activate(); ask.cancel() }
+        var messages: [String] = []
+        var rest = ""
+        while case let data = errors.fileHandleForReading.availableData, !data.isEmpty {
+            rest += String(decoding: data, as: UTF8.self)
+            var lines = rest.components(separatedBy: "\n")
+            rest = lines.removeLast()
+            for line in lines {
+                if let bytes = bytesRead(in: line) { progress?.update(bytes) } else if !line.hasPrefix("Current: ") { messages.append(line) }
+            }
+        }
         process.waitUntilExit()
+        ask.cancel()
         guard process.terminationStatus == 0 else {
-            throw FileOpError.toolFailed(String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            throw FileOpError.toolFailed((messages + [rest]).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return try move(archive, to: destination)
+    }
+
+    /// The byte count in bsdtar's "In: 3 files, 1234 bytes; Out: …" line.
+    static func bytesRead(in line: String) -> Int64? {
+        guard line.hasPrefix("In: "), let comma = line.range(of: ", "), let end = line.range(of: " bytes;") ,
+              comma.upperBound < end.lowerBound else { return nil }
+        return Int64(line[comma.upperBound..<end.lowerBound])
     }
 }

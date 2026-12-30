@@ -69,7 +69,10 @@
 "menu.redoAction" = "Yinele: %@";
 "undo.move" = "Taşı";
 "undo.moveIcons" = "Simgeleri Taşı";
-"status.copying" = "Kopyalanıyor…";
+"status.copying" = "Kopyalanıyor";
+"status.moving" = "Taşınıyor";
+"status.compressing" = "Sıkıştırılıyor";
+"status.percent" = "%1$@ %%%2$d";
 "error.one" = "“%@” için işlem yapılamadı";
 "error.many" = "%d öğe için işlem yapılamadı";
 "error.intoItself" = "Bir klasör kendi içine kopyalanamaz veya taşınamaz.";

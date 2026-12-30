@@ -52,6 +52,7 @@ GridDesk keeps the desktop folder exactly as it is and only changes how it is sh
 - **Finder-style file actions:** open, Open With, Quick Look, rename, move to Trash, Get Info, Compress, Duplicate, Make Alias, Share, copy/paste and new folder. New files appear right next to the original.
 - **Undo for everything:** <kbd>⌘</kbd><kbd>Z</kbd> takes back moved icons, sorting, renames, copies, moves, tags and files sent to the Trash.
 - **Careful with your files:** copying never overwrites anything, a failed copy leaves no half-written file behind, and you are told when something goes wrong.
+- **Progress in the menu bar:** long copies and Compress show a percentage next to the GridDesk icon.
 - **Drag in and out:** drop files, browser pictures or mail attachments from other apps onto the desktop, or drag desktop icons into other apps and Finder windows.
 - **Settings in the menu bar:** icon size, spacing, label lines, text size, item info, sorting and launch at login.
 - **Safe by design:** Finder's icons come back when you quit GridDesk, and a watchdog restores them if GridDesk crashes.
@@ -202,6 +203,7 @@ GridDesk masaüstü klasörüne dokunmaz, yalnızca nasıl gösterildiğini değ
 - **Finder tarzı dosya işlemleri:** açma, Birlikte Aç, Hızlı Bakış, yeniden adlandırma, Çöp Sepeti'ne taşıma, Bilgi Al, Sıkıştır, Çoğalt, Takma Ad Yap, Paylaş, kopyala/yapıştır ve yeni klasör. Yeni dosyalar kaynağın hemen yanında belirir.
 - **Her şey geri alınır:** <kbd>⌘</kbd><kbd>Z</kbd>; taşınan simgeleri, sıralamayı, ad değişikliklerini, kopyalamaları, taşımaları, etiketleri ve çöpe atılanları geri getirir.
 - **Dosyalarınıza dikkat eder:** kopyalama hiçbir dosyanın üzerine yazmaz, yarıda kalan kopya çöp bırakmaz ve bir sorun olursa size söylenir.
+- **Menü çubuğunda yüzde:** uzun kopyalamalar ve Sıkıştır, GridDesk simgesinin yanında yüzdeyi gösterir.
 - **İçeri ve dışarı sürükleme:** başka uygulamalardan masaüstüne dosya, tarayıcıdan resim veya e-posta eki bırakın ya da masaüstü simgelerini başka uygulamalara ve Finder pencerelerine sürükleyin.
 - **Menü çubuğunda ayarlar:** simge boyutu, aralık, etiket satırları, yazı boyutu, öğe bilgisi, sıralama ve girişte başlatma.
 - **Güvenli tasarım:** GridDesk'ten çıktığınızda Finder simgeleri geri gelir; GridDesk çökerse bir bekçi (watchdog) süreci onları geri yükler.

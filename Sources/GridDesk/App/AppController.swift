@@ -36,7 +36,14 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     private var signalSources: [DispatchSourceSignal] = []
 
     // Running file jobs
-    private var activeJobs = 0
+    private struct RunningJob {
+        let id = UUID()
+        let label: String
+        let progress: JobProgress
+        let started = Date()
+    }
+    private var jobs: [RunningJob] = []
+    private var progressTimer: Timer?
     private var jobActivity: NSObjectProtocol?
     private var quitWhenJobsFinish = false
     /// When the user started a log-out, restart or shut-down.
@@ -116,7 +123,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     /// Quitting in the middle of a copy would leave half a file behind, so ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard activeJobs > 0 else { return .terminateNow }
+        guard !jobs.isEmpty else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = L("alert.busy.title", "GridDesk is still copying files")
         alert.informativeText = L("alert.busy.text", "If you quit now, files that are being copied will be incomplete.")
@@ -126,7 +133,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         NSApp.activate(ignoringOtherApps: true)
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            if activeJobs == 0 { return .terminateNow } // finished while the question was open
+            if jobs.isEmpty { return .terminateNow } // finished while the question was open
             quitWhenJobsFinish = true
             return .terminateLater
         case .alertSecondButtonReturn: return .terminateNow
@@ -494,12 +501,13 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         guard !elsewhere.isEmpty else { return }
 
         let plan = planArrivals(elsewhere, at: cell)
-        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), creating: plan.map(\.dest)) {
+        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), status: copy ? statusCopying : statusMoving,
+                 reading: plan.map(\.source), creating: plan.map(\.dest)) { progress in
             var result = FileJobResult()
             for step in plan {
                 result.attempt(step.source) {
-                    copy ? .created(try FileOps.copy(step.source, to: step.dest))
-                        : .moved(from: step.source, to: try FileOps.move(step.source, to: step.dest))
+                    copy ? .created(try FileOps.copy(step.source, to: step.dest, progress: progress))
+                        : .moved(from: step.source, to: try FileOps.move(step.source, to: step.dest, progress: progress))
                 }
             }
             return result
@@ -531,9 +539,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     private func adoptPromisedFile(_ file: URL, into folder: URL?, at cell: Cell) {
         let dest = folder.map { FileOps.uniqueURL(for: file.lastPathComponent, in: $0) } ?? planArrivals([file], at: cell)[0].dest
-        startJob(L("ctx.copy", "Copy"), creating: folder == nil ? [dest] : []) {
+        startJob(L("ctx.copy", "Copy"), status: statusCopying, reading: [file], creating: folder == nil ? [dest] : []) { progress in
             var result = FileJobResult()
-            result.attempt(file) { .created(try FileOps.move(file, to: dest)) }
+            result.attempt(file) { .created(try FileOps.move(file, to: dest, progress: progress)) }
             rmdir(file.deletingLastPathComponent().path) // the temporary folder, once it is empty
             return result
         }
@@ -578,13 +586,19 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     // MARK: - File jobs
 
+    private var statusCopying: String { L("status.copying", "Copying") }
+    private var statusMoving: String { L("status.moving", "Moving") }
+
     /// Runs `work` in the background, then records it for undo and reports what failed.
     /// - Parameter files: the desktop files it creates; their names and cells stay reserved until it is done.
-    private func startJob(_ title: String, creating files: [URL], work: @escaping @Sendable () -> FileJobResult) {
+    /// - Parameter sources: what it reads, to work out the percentage.
+    private func startJob(_ title: String, status: String, reading sources: [URL], creating files: [URL],
+                          work: @escaping @Sendable (JobProgress) -> FileJobResult) {
         desktopView?.selectWhenAppearing(names: Set(files.map(\.lastPathComponent)))
-        jobStarted()
+        let job = jobStarted(status)
+        job.progress.expect(sources)
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = work()
+            let result = work(job.progress)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in
                     guard let self else { return }
@@ -595,27 +609,36 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
                     }
                     if !result.changes.isEmpty { self.history.push(.init(title: title, step: .files(result.changes))) }
                     self.watcher.reload()
-                    self.jobEnded()
+                    self.jobEnded(job)
                     self.showFailures(result.failures.map { ($0.name, $0.error) })
                 }
             }
         }
     }
 
-    private func jobStarted() {
-        activeJobs += 1
+    private func jobStarted(_ label: String) -> RunningJob {
+        let job = RunningJob(label: label, progress: JobProgress())
+        jobs.append(job)
         if jobActivity == nil {
             // Keeps macOS from napping the app or putting the Mac to sleep in the middle of a copy.
             jobActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Copying files")
         }
-        // Only mention jobs that take a noticeable time.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.updateBusyIndicator() }
+        if progressTimer == nil {
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateBusyIndicator() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            progressTimer = timer
+        }
+        return job
     }
 
-    private func jobEnded() {
-        activeJobs -= 1
+    private func jobEnded(_ job: RunningJob) {
+        jobs.removeAll { $0.id == job.id }
         updateBusyIndicator()
-        guard activeJobs == 0 else { return }
+        guard jobs.isEmpty else { return }
+        progressTimer?.invalidate()
+        progressTimer = nil
         if let activity = jobActivity { ProcessInfo.processInfo.endActivity(activity) }
         jobActivity = nil
         if quitWhenJobsFinish {
@@ -624,8 +647,19 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         }
     }
 
+    /// "Compressing 42%" next to the menu bar icon, for jobs that take a noticeable time.
     private func updateBusyIndicator() {
-        statusMenu?.setBusy(activeJobs > 0 ? L("status.copying", "Copying…") : nil)
+        let slow = jobs.filter { Date().timeIntervalSince($0.started) > 0.8 }
+        guard let job = slow.first else { statusMenu?.setBusy(nil); return }
+        var text = job.label
+        if let fraction = job.progress.fraction {
+            // 100% only once it is really finished.
+            text = String(format: L("status.percent", "%1$@ %2$d%%"), job.label, min(99, Int(fraction * 100)))
+        } else {
+            text += "…"
+        }
+        if slow.count > 1 { text += " +\(slow.count - 1)" }
+        statusMenu?.setBusy(text)
     }
 
     private func showFailures(_ failures: [(name: String, error: Error)]) {
@@ -672,7 +706,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     private func step(_ direction: DesktopHistory.Direction) {
         // A file job may still be producing what we would have to undo.
-        guard activeJobs == 0, let entry = history.pop(direction) else { NSSound.beep(); return }
+        guard jobs.isEmpty, let entry = history.pop(direction) else { NSSound.beep(); return }
         switch entry.step {
         case .layout(let old):
             let current = layoutSnapshot()
@@ -698,7 +732,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
             if !current.isEmpty { history.pushBack(.init(title: entry.title, step: .tags(current)), after: direction) }
             showFailures(failures)
         case .files(let changes):
-            jobStarted()
+            let job = jobStarted(statusMoving)
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = FileOps.revert(changes)
                 DispatchQueue.main.async {
@@ -714,7 +748,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
                         }
                         self.desktopView?.selectWhenAppearing(names: Set(back))
                         self.watcher.reload()
-                        self.jobEnded()
+                        self.jobEnded(job)
                         self.showFailures(result.failures.map { ($0.name, $0.error) })
                     }
                 }
@@ -737,19 +771,20 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     }
 
     func duplicate(_ urls: [URL]) {
-        var jobs: [(source: URL, dest: URL)] = []
+        var copies: [(source: URL, dest: URL)] = []
         for url in urls {
             let isFolder = FileOps.isPlainFolder(url)
             let parts = FileOps.splitName(url.lastPathComponent, isFolder: isFolder)
             let name = FileOps.joinName(String(format: L("duplicate.name", "%@ copy"), parts.base), parts.ext)
             let dest = FileOps.uniqueURL(for: name, in: desktopURL, isFolder: isFolder, taken: reservedNames)
             reserve(dest, at: cell(near: url))
-            jobs.append((url, dest))
+            copies.append((url, dest))
         }
-        startJob(L("ctx.duplicate", "Duplicate"), creating: jobs.map(\.dest)) { [jobs] in
+        startJob(L("ctx.duplicate", "Duplicate"), status: statusCopying, reading: copies.map(\.source),
+                 creating: copies.map(\.dest)) { [copies] progress in
             var result = FileJobResult()
-            for job in jobs {
-                result.attempt(job.source) { .created(try FileOps.copy(job.source, to: job.dest)) }
+            for copy in copies {
+                result.attempt(copy.source) { .created(try FileOps.copy(copy.source, to: copy.dest, progress: progress)) }
             }
             return result
         }
@@ -782,9 +817,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         let base = urls.count == 1 ? first.lastPathComponent : L("compress.archiveName", "Archive")
         let dest = FileOps.uniqueURL(for: base + ".zip", in: desktopURL, taken: reservedNames)
         reserve(dest, at: cell(near: first))
-        startJob(L("ctx.compress", "Compress"), creating: [dest]) {
+        startJob(L("ctx.compress", "Compress"), status: L("status.compressing", "Compressing"), reading: urls, creating: [dest]) { progress in
             var result = FileJobResult()
-            result.attempt(dest) { .created(try FileOps.compress(urls, to: dest)) }
+            result.attempt(dest) { .created(try FileOps.compress(urls, to: dest, progress: progress)) }
             return result
         }
     }
@@ -807,10 +842,11 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     /// Files dropped onto a folder icon.
     func transfer(_ urls: [URL], into folder: URL, copy: Bool) {
         let sources = urls.filter { !FileOps.sameLocation($0, folder) }
-        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), creating: []) {
+        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), status: copy ? statusCopying : statusMoving,
+                 reading: sources, creating: []) { progress in
             var result = FileJobResult()
             for url in sources {
-                result.attempt(url) { try FileOps.transfer(url, into: folder, copy: copy) }
+                result.attempt(url) { try FileOps.transfer(url, into: folder, copy: copy, progress: progress) }
             }
             return result
         }
