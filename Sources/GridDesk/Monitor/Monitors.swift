@@ -66,10 +66,11 @@ final class SystemMonitor {
 
     private func sample() {
         let sampler = self.sampler
+        let count = AppController.demoDirectory == nil ? 4 : 50
         nonisolated(unsafe) let unsafeSampler = sampler // only ever used on `queue`
         queue.async {
             let cpu = unsafeSampler.cpuLoad(), gpu = unsafeSampler.gpuLoad(), memory = unsafeSampler.memory(), temperature = unsafeSampler.temperature()
-            let topCPU = unsafeSampler.topCPU(4), topGPU = unsafeSampler.topGPU(3)
+            let topCPU = unsafeSampler.topCPU(count), topGPU = unsafeSampler.topGPU(count)
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 if let cpu {
                     self.cpu = cpu
@@ -80,8 +81,8 @@ final class SystemMonitor {
                 self.memory = memory
                 self.memoryHistory.add(memory.total > 0 ? memory.used / memory.total : 0)
                 self.temperature = temperature
-                self.topCPU = topCPU.map { AppLoad(path: $0.path, share: $0.value) }
-                self.topGPU = topGPU.filter { $0.value >= 0.005 }.map { AppLoad(path: $0.path, share: $0.value) }
+                self.topCPU = topCPU.filter { AppController.mayList($0.path) }.prefix(4).map { AppLoad(path: $0.path, share: $0.value) }
+                self.topGPU = topGPU.filter { $0.value >= 0.005 && AppController.mayList($0.path) }.prefix(3).map { AppLoad(path: $0.path, share: $0.value) }
             } }
         }
     }
@@ -121,7 +122,8 @@ final class NetworkMonitor {
             guard isWatched != oldValue else { return }
             updateTimer()
             if isWatched {
-                address = NetworkSampler.localAddress()
+                // Not in the pictures for the README.
+                address = AppController.demoDirectory == nil ? NetworkSampler.localAddress() : nil
                 watchApps()
             }
         }
@@ -173,7 +175,7 @@ final class NetworkMonitor {
         guard isWatched, !isListingApps else { return }
         isListingApps = true
         DispatchQueue.global(qos: .utility).async {
-            let list = NetworkSampler.topApps(5)
+            let list = NetworkSampler.topApps(AppController.demoDirectory == nil ? 5 : 50).filter { AppController.mayList($0.path) }.prefix(5)
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 self.isListingApps = false
                 self.apps = list.map { AppLoad(path: $0.path, received: $0.received, sent: $0.sent) }

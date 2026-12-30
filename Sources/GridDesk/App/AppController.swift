@@ -6,8 +6,12 @@ import GridDeskCore
 final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     /// Demo mode (`GRIDDESK_DEMO_DIR=/some/folder`): shows that folder instead of the Desktop, off screen,
     /// without touching Finder. Used to make README screenshots and for development.
-    static let demoDirectory: URL? = ProcessInfo.processInfo.environment["GRIDDESK_DEMO_DIR"].map { URL(fileURLWithPath: $0) }
+    nonisolated static let demoDirectory: URL? = ProcessInfo.processInfo.environment["GRIDDESK_DEMO_DIR"].map { URL(fileURLWithPath: $0) }
     private var isDemo: Bool { Self.demoDirectory != nil }
+    /// Pictures of the demo list only what comes with macOS, not the apps someone happens to use.
+    nonisolated static func mayList(_ path: String) -> Bool {
+        demoDirectory == nil || path == "/Applications/Safari.app" || ["/System/", "/usr/"].contains(where: path.hasPrefix)
+    }
 
     let desktopURL = AppController.demoDirectory ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
 
@@ -84,6 +88,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         if isDemo {
             createWindow()
             watcher.start()
+            #if DEBUG
+            if CommandLine.arguments.dropFirst().first == "--screenshots" { Screenshots.start(self) }
+            #endif
             return
         }
 
@@ -205,6 +212,11 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         if !isDemo { lines.append("volume: \(AudioMixer.shared.diagnostics)") }
         try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("debug-layout.txt"), atomically: true, encoding: .utf8)
     }
+
+    #if DEBUG
+    var demoView: DesktopView? { desktopView }
+    var demoWindow: NSWindow? { panel }
+    #endif
 
     // MARK: - Window & grid
 

@@ -52,4 +52,6 @@ By contributing you agree that your contributions are licensed under the [MIT Li
   Attach both to bug reports about layout problems.
 - Demo mode shows any folder instead of the Desktop, off screen and without touching Finder:
   `GRIDDESK_DEMO_DIR=/path/to/folder dist/GridDesk.app/Contents/MacOS/GridDesk`, then send `SIGUSR1`
-  to get a picture (written into that folder). `docs/screenshot.png` was made this way.
+  to get a picture (written into that folder).
+- `scripts/screenshots.sh <work folder>` takes the pictures for `README.md` and `README.tr.md` (`docs/en`, `docs/tr`).
+  Change both pages together.

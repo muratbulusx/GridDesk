@@ -95,6 +95,8 @@ final class AudioMixer {
         let all = AudioObjectID.system.ids(kAudioHardwarePropertyDevices).compactMap { id -> Device? in
             guard let uid = id.string(kAudioDevicePropertyDeviceUID), !uid.hasPrefix("GridDesk-"), let name = id.string(kAudioObjectPropertyName),
                   (id.value(kAudioDevicePropertyIsHidden) ?? UInt32(0)) == 0 else { return nil }
+            // Other devices often carry their owner's name.
+            guard AppController.demoDirectory == nil || id.value(kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn else { return nil }
             return Device(id: id, uid: uid, name: name)
         }
         assign(\.outputs, all.filter { !$0.id.ids(kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeOutput).isEmpty })
@@ -195,7 +197,7 @@ final class AudioMixer {
         let regular = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.bundleURL?.path })
         for process in AudioObjectID.system.ids(kAudioHardwarePropertyProcessObjectList) {
             guard let pid: pid_t = process.value(kAudioProcessPropertyPID), pid != getpid(),
-                  let program = Sampler.path(of: Self.responsible(for: pid)), let app = Meters.appPath(ofExecutable: program) else { continue }
+                  let program = Sampler.path(of: Self.responsible(for: pid)), let app = Meters.appPath(ofExecutable: program), AppController.mayList(app) else { continue }
             seen.insert(process)
             if processObservations[process] == nil {
                 processObservations[process] = process.observe(kAudioProcessPropertyIsRunningOutput) { [weak self] in self?.setNeedsRefresh() }

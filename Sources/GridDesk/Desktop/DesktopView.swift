@@ -309,6 +309,16 @@ final class DesktopView: NSView {
         return item
     }
 
+    #if DEBUG
+    /// Selects a file and returns its menu and where a right-click on it would open the menu.
+    func demoMenu(for name: String) -> (NSMenu, NSPoint)? {
+        guard let cell = layout[name] else { return nil }
+        select(names: [name])
+        let frame = grid.frame(for: cell)
+        return (itemMenu(), NSPoint(x: frame.midX + 10, y: frame.minY + 40))
+    }
+    #endif
+
     private func itemMenu() -> NSMenu {
         // Same order as Finder's context menu.
         let menu = NSMenu()
