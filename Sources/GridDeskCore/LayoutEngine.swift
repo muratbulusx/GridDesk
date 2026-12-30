@@ -127,6 +127,20 @@ public enum LayoutEngine {
         return result
     }
 
+    /// Adds `extra` to `layout` without disturbing it: an item whose cell is taken goes to the nearest free one.
+    /// Cells outside the grid are kept as a preference for when the grid grows again.
+    public static func merging<ID: Hashable & Comparable>(_ extra: [ID: Cell], into layout: [ID: Cell],
+                                                          in grid: GridMetrics) -> [ID: Cell] {
+        var result = layout
+        var occupied = Set(layout.values)
+        for (id, cell) in extra.sorted(by: { $0.key < $1.key }) where result[id] == nil {
+            let target = occupied.contains(cell) ? nearestFree(to: cell, occupied: occupied, in: grid) ?? cell : cell
+            result[id] = target
+            occupied.insert(target)
+        }
+        return result
+    }
+
     /// Re-keys saved cells after files were renamed (`old name -> new name`).
     public static func applyingRenames<ID: Hashable>(_ renames: [ID: ID], to layout: [ID: Cell]) -> [ID: Cell] {
         guard !renames.isEmpty else { return layout }

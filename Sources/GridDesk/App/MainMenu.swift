@@ -41,8 +41,12 @@ enum MainMenu {
 
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: L("menu.edit", "Edit"))
+        add(editMenu, L("menu.undo", "Undo"), #selector(DesktopView.undo(_:)), "z")
+        add(editMenu, L("menu.redo", "Redo"), #selector(DesktopView.redo(_:)), "z", [.command, .shift])
+        editMenu.addItem(.separator())
         add(editMenu, L("ctx.copy", "Copy"), #selector(DesktopView.copy(_:)), "c")
         add(editMenu, L("ctx.paste", "Paste"), #selector(DesktopView.paste(_:)), "v")
+        add(editMenu, L("ctx.pasteMove", "Move Items Here"), #selector(DesktopView.pasteMoving(_:)), "v", [.command, .option])
         add(editMenu, L("menu.selectAll", "Select All"), #selector(NSResponder.selectAll(_:)), "a")
         editItem.submenu = editMenu
         main.addItem(editItem)

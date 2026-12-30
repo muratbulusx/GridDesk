@@ -116,8 +116,9 @@ final class DesktopWatcher {
     // MARK: Listing
 
     func reload() {
-        let newItems = Self.scan(directory)
-        guard newItems != items else { return }
+        // A folder that can't be read for a moment is not an empty folder: keep what we have, or every icon
+        // would lose its place.
+        guard let newItems = Self.scan(directory), newItems != items else { return }
 
         let oldItems = items
         let newNames = Set(newItems.map(\.name))
@@ -135,11 +136,11 @@ final class DesktopWatcher {
         onChange?(newItems, renames)
     }
 
-    private static func scan(_ directory: URL) -> [DesktopItem] {
+    private static func scan(_ directory: URL) -> [DesktopItem]? {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: resourceKeys, options: [])
-        else { return [] }
+        else { return nil }
 
         var result: [DesktopItem] = []
         result.reserveCapacity(urls.count)
@@ -157,6 +158,7 @@ final class DesktopWatcher {
             }
             result.append(DesktopItem(
                 url: url,
+                displayName: fm.displayName(atPath: url.path),
                 isDirectory: isDirectory,
                 isPackage: values.isPackage ?? false,
                 inode: inode,

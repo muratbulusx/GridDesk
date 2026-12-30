@@ -9,6 +9,9 @@ func L(_ key: String, _ value: String) -> String {
 /// One file or folder on the desktop.
 struct DesktopItem: Hashable {
     let url: URL
+    /// Name shown under the icon (extension hidden when Finder would hide it). Read once per scan: looking it
+    /// up touches the disk, and drawing, sorting and hit-testing need it all the time.
+    let displayName: String
     let isDirectory: Bool
     /// Bundles such as .app are directories that open like files.
     let isPackage: Bool
@@ -26,8 +29,6 @@ struct DesktopItem: Hashable {
     let labelNumber: Int
 
     var name: String { url.lastPathComponent }
-    /// Name shown under the icon (extension hidden when Finder would hide it).
-    var displayName: String { FileManager.default.displayName(atPath: url.path) }
     /// Folders the user can drop into (not packages like .app).
     var isFolder: Bool { isDirectory && !isPackage }
 }
@@ -73,6 +74,8 @@ protocol GridDeskActions: AnyObject {
     func cleanUp()
     /// Re-arrange all icons sorted by `key`, column-major from the top-left.
     func arrange(by key: SortKey)
+    /// Turn Auto Arrange on or off.
+    func toggleAutoArrange()
     /// Open the desktop folder in Finder.
     func revealDesktopFolder()
     /// Restore Finder's own desktop icons and quit.

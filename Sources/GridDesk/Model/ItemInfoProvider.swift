@@ -10,12 +10,14 @@ final class ItemInfoProvider {
 
     private struct Entry {
         let modificationDate: Date
+        /// A file that is still being copied can grow without its date changing.
+        let size: Int64
         let value: String?
     }
 
     private var cache: [String: Entry] = [:]
     /// Computations in flight, keyed by path; callbacks of callers waiting for that version.
-    private var pending: [String: (modificationDate: Date, callbacks: [(String?) -> Void])] = [:]
+    private var pending: [String: (modificationDate: Date, size: Int64, callbacks: [(String?) -> Void])] = [:]
     private var generation: [String: Int] = [:]
 
     /// Folder counts, image headers and media durations run here, a few at a time.
@@ -33,7 +35,7 @@ final class ItemInfoProvider {
     /// ready (only if the result is non-nil and differs from what was returned).
     func info(for item: DesktopItem, update: @escaping (String?) -> Void) -> String? {
         let path = Self.cacheKey(item.url)
-        if let entry = cache[path], entry.modificationDate == item.modificationDate {
+        if let entry = cache[path], entry.modificationDate == item.modificationDate, entry.size == item.size {
             return entry.value
         }
         let stale = cache[path]?.value
@@ -41,11 +43,11 @@ final class ItemInfoProvider {
 
         switch kind {
         case .none:
-            cache[path] = Entry(modificationDate: item.modificationDate, value: nil)
+            cache[path] = Entry(modificationDate: item.modificationDate, size: item.size, value: nil)
             return nil
         case .size:
             let value = ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)
-            cache[path] = Entry(modificationDate: item.modificationDate, value: value)
+            cache[path] = Entry(modificationDate: item.modificationDate, size: item.size, value: value)
             return value
         case .folder, .image, .media:
             break
@@ -55,20 +57,20 @@ final class ItemInfoProvider {
         let callback: (String?) -> Void = { value in
             if let value, value != stale { update(value) }
         }
-        if var waiting = pending[path], waiting.modificationDate == item.modificationDate {
+        if var waiting = pending[path], waiting.modificationDate == item.modificationDate, waiting.size == item.size {
             waiting.callbacks.append(callback)
             pending[path] = waiting
             return stale
         }
-        pending[path] = (item.modificationDate, [callback])
+        pending[path] = (item.modificationDate, item.size, [callback])
         let gen = generation[path, default: 0]
         let url = item.url
-        let date = item.modificationDate
+        let date = item.modificationDate, size = item.size
 
         let deliver: @Sendable (String?) -> Void = { value in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    ItemInfoProvider.shared.finish(path: path, modificationDate: date, generation: gen, value: value)
+                    ItemInfoProvider.shared.finish(path: path, modificationDate: date, size: size, generation: gen, value: value)
                 }
             }
         }
@@ -95,11 +97,11 @@ final class ItemInfoProvider {
 
     // MARK: Private
 
-    private func finish(path: String, modificationDate: Date, generation gen: Int, value: String?) {
+    private func finish(path: String, modificationDate: Date, size: Int64, generation gen: Int, value: String?) {
         guard generation[path, default: 0] == gen,
-              let waiting = pending[path], waiting.modificationDate == modificationDate else { return }
+              let waiting = pending[path], waiting.modificationDate == modificationDate, waiting.size == size else { return }
         pending.removeValue(forKey: path)
-        cache[path] = Entry(modificationDate: modificationDate, value: value)
+        cache[path] = Entry(modificationDate: modificationDate, size: size, value: value)
         for callback in waiting.callbacks { callback(value) }
     }
 

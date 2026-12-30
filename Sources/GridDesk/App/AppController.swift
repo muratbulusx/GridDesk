@@ -24,10 +24,23 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     /// Cells actually used on screen.
     private var effective: [String: Cell] = [:]
     /// Files we are about to create (drops, new folder, paste) and where they should appear.
+    /// They don't expire while the job that creates them is running, however long a copy takes.
     private var pendingPlacements: [String: (cell: Cell, expires: Date)] = [:]
+    /// Names promised to files that running jobs are still creating (see `FileOps.nameKey`).
+    private var reservedNames = Set<String>()
+    /// Where recently vanished items were.
+    private var memory = CellMemory()
+    private var history = DesktopHistory()
     private var pendingRename: String?
     private var stageManagerTimer: Timer?
     private var signalSources: [DispatchSourceSignal] = []
+
+    // Running file jobs
+    private var activeJobs = 0
+    private var jobActivity: NSObjectProtocol?
+    private var quitWhenJobsFinish = false
+    /// When the user started a log-out, restart or shut-down.
+    private var sessionEndRequested: Date?
 
     private static let displayKey = "main"
 
@@ -84,6 +97,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sessionEndRequested = Date() }
+        }
         stageManagerTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateStageManagerVisibility() }
         }
@@ -92,10 +108,31 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     func applicationWillTerminate(_ notification: Notification) {
         watcher?.stop()
-        if !isDemo { FinderDesktopController.restoreFinderIcons() }
+        // Restarting Finder in the middle of a log-out can hold the log-out up; Finder reads the setting at the
+        // next login anyway. (The request is ignored after a while in case the user cancelled it.)
+        let sessionEnding = sessionEndRequested.map { Date().timeIntervalSince($0) < 120 } ?? false
+        if !isDemo { FinderDesktopController.restoreFinderIcons(relaunch: !sessionEnding) }
     }
 
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { .terminateNow }
+    /// Quitting in the middle of a copy would leave half a file behind, so ask first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard activeJobs > 0 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = L("alert.busy.title", "GridDesk is still copying files")
+        alert.informativeText = L("alert.busy.text", "If you quit now, files that are being copied will be incomplete.")
+        alert.addButton(withTitle: L("alert.busy.wait", "Quit When Finished"))
+        alert.addButton(withTitle: L("alert.busy.quit", "Quit Now"))
+        alert.addButton(withTitle: L("alert.cancel", "Cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if activeJobs == 0 { return .terminateNow } // finished while the question was open
+            quitWhenJobsFinish = true
+            return .terminateLater
+        case .alertSecondButtonReturn: return .terminateNow
+        default: return .terminateCancel
+        }
+    }
 
     private func installSignalHandlers() {
         for sig in [SIGTERM, SIGINT, SIGHUP] {
@@ -193,11 +230,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     private func settingsChanged() {
         desktopView?.refreshAllItemViews()
-        if Settings.shared.autoArrange {
-            arrange(by: Settings.shared.sortKey)
-        } else {
-            relayout()
-        }
+        relayout() // sorts by itself when Auto Arrange is on
     }
 
     /// Stage Manager can hide desktop items ("Show items: on desktop" off); mirror Finder's behaviour.
@@ -217,6 +250,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     private func desktopChanged(items newItems: [DesktopItem], renames: [String: String]) {
         items = newItems
         if !renames.isEmpty {
+            for (old, new) in renames {
+                if let cell = preferred[old] { memory.remember(old, at: cell, renamedTo: new) }
+            }
             preferred = LayoutEngine.applyingRenames(renames, to: preferred)
         } else if preferred.isEmpty {
             preferred = store.layout(for: Self.displayKey)
@@ -240,17 +276,21 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
             effective = LayoutEngine.arranged(ids: sorted, in: grid)
             preferred = effective
         } else {
+            for (name, cell) in preferred where !names.contains(name) { memory.remember(name, at: cell) }
             var saved = preferred.filter { names.contains($0.key) }
-            for (name, p) in pendingPlacements where names.contains(name) && saved[name] == nil {
-                saved[name] = p.cell
-            }
-            // New items are placed in Finder's name order so a batch lands predictably.
-            let order = items.map(\.name)
-            effective = LayoutEngine.place(ids: order, saved: saved, in: grid)
-            for name in order where saved[name] == nil || pendingPlacements[name] != nil {
-                saved[name] = effective[name]
+            // Files we created go to their reserved cell, returning ones to where they were. Neither may push
+            // away an icon that is already there.
+            var arriving: [String: Cell] = [:]
+            for (name, p) in pendingPlacements where names.contains(name) {
+                if saved[name] == nil { arriving[name] = p.cell }
                 pendingPlacements[name] = nil
             }
+            saved = LayoutEngine.merging(arriving, into: saved, in: grid)
+            // New items are placed in Finder's name order so a batch lands predictably.
+            let order = items.map(\.name)
+            saved = memory.restore(order, into: saved, in: grid)
+            effective = LayoutEngine.place(ids: order, saved: saved, in: grid)
+            for name in order where saved[name] == nil { saved[name] = effective[name] }
             // Items pushed by a collision get their new spot remembered; out-of-grid ones keep their preference.
             for (name, cell) in saved where grid.contains(cell) && effective[name] != cell {
                 saved[name] = effective[name]
@@ -304,18 +344,37 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     // MARK: - GridDeskActions
 
     func cleanUp() {
-        // Remove gaps, keeping the current column-major order.
-        let ordered = items.map(\.name).sorted { a, b in
-            guard let ca = effective[a], let cb = effective[b] else { return a < b }
-            return Cell.columnMajorLess(ca, cb)
+        changingLayout(L("ctx.cleanUp", "Clean Up")) {
+            // Remove gaps, keeping the current column-major order.
+            let ordered = items.map(\.name).sorted { a, b in
+                guard let ca = effective[a], let cb = effective[b] else { return a < b }
+                return Cell.columnMajorLess(ca, cb)
+            }
+            preferred = LayoutEngine.arranged(ids: ordered, in: currentGrid())
         }
-        preferred = LayoutEngine.arranged(ids: ordered, in: currentGrid())
-        relayout()
     }
 
     func arrange(by key: SortKey) {
-        preferred = LayoutEngine.arranged(ids: key.sorted(items).map(\.name), in: currentGrid())
+        changingLayout(L("ctx.sortBy", "Sort By")) {
+            Settings.shared.sortKey = key
+            preferred = LayoutEngine.arranged(ids: key.sorted(items).map(\.name), in: currentGrid())
+        }
+    }
+
+    func toggleAutoArrange() {
+        changingLayout(L("ctx.autoArrange", "Auto Arrange")) { Settings.shared.autoArrange.toggle() }
+    }
+
+    /// Runs a user command that moves icons, applies it and makes it undoable.
+    private func changingLayout(_ title: String, _ change: () -> Void) {
+        let before = layoutSnapshot()
+        change()
         relayout()
+        if layoutSnapshot() != before { history.push(.init(title: title, step: .layout(before))) }
+    }
+
+    private func layoutSnapshot() -> DesktopHistory.Layout {
+        .init(cells: preferred, autoArrange: Settings.shared.autoArrange, sortKey: Settings.shared.sortKey)
     }
 
     func revealDesktopFolder() {
@@ -335,13 +394,13 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     // MARK: - Operations requested by the desktop view
 
     func moveItems(_ names: [String], from anchor: Cell, to target: Cell) {
-        if Settings.shared.autoArrange { Settings.shared.autoArrange = false } // manual placement wins
-        let grid = currentGrid()
-        let moved = LayoutEngine.move(ids: names, from: anchor, to: target, layout: effective, in: grid)
-        for name in names { preferred[name] = moved[name] }
-        // Keep everything else where it is on screen.
-        for (name, cell) in effective where !names.contains(name) { preferred[name] = cell }
-        relayout()
+        changingLayout(L("undo.moveIcons", "Move Icons")) {
+            Settings.shared.autoArrange = false // manual placement wins
+            let moved = LayoutEngine.move(ids: names, from: anchor, to: target, layout: effective, in: currentGrid())
+            for name in names { preferred[name] = moved[name] }
+            // Keep everything else where it is on screen.
+            for (name, cell) in effective where !names.contains(name) { preferred[name] = cell }
+        }
     }
 
     func open(_ urls: [URL]) {
@@ -354,33 +413,43 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     func trash(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        NSWorkspace.shared.recycle(urls) { _, error in
-            if let error { NSLog("GridDesk: trash failed: \(error)") }
+        NSWorkspace.shared.recycle(urls) { trashed, error in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    guard let self else { return }
+                    let changes = trashed.map { FileChange.moved(from: $0.key, to: $0.value) }
+                    if !changes.isEmpty { self.history.push(.init(title: L("ctx.trash", "Move to Trash"), step: .files(changes))) }
+                    if let error {
+                        let left = urls.filter { FileOps.exists($0) }
+                        self.showFailures(left.map { ($0.lastPathComponent, error) })
+                    }
+                }
+            }
         }
     }
 
-    func rename(_ item: DesktopItem, to newName: String) {
-        var finalName = newName
-        // When the extension is hidden the user edits the display name; keep the real extension.
-        if item.displayName != item.name, !item.url.pathExtension.isEmpty,
-           (newName as NSString).pathExtension.isEmpty {
-            finalName = newName + "." + item.url.pathExtension
-        }
-        guard FileOps.isValidFileName(finalName) else { NSSound.beep(); return }
-        let dest = item.url.deletingLastPathComponent().appendingPathComponent(finalName)
-        if FileManager.default.fileExists(atPath: dest.path), dest.path.lowercased() != item.url.path.lowercased() {
-            NSSound.beep()
+    func rename(_ item: DesktopItem, to typedName: String) {
+        guard var finalName = FileOps.diskName(typed: typedName) else {
+            showProblem(L("error.badName", "That name can't be used. Names can't start with a dot or contain a colon."), title: typedName)
             return
         }
-        do {
-            try FileManager.default.moveItem(at: item.url, to: dest)
-            desktopView?.selectWhenAppearing = [finalName]
-            if let cell = preferred.removeValue(forKey: item.name) { preferred[finalName] = cell }
-            store.setLayout(preferred, for: Self.displayKey)
-        } catch {
-            NSLog("GridDesk: rename failed: \(error)")
-            NSSound.beep()
+        // When the extension is hidden the user edits the display name; keep the real extension.
+        if item.displayName != FileOps.shownName(item.name), !item.isFolder, !item.url.pathExtension.isEmpty,
+           (finalName as NSString).pathExtension.isEmpty {
+            finalName += "." + item.url.pathExtension
         }
+        let dest = item.url.deletingLastPathComponent().appendingPathComponent(finalName)
+        do {
+            guard !FileOps.exists(dest) || FileOps.sameFile(item.url, dest) else { throw FileOpError.nameTaken }
+            try FileManager.default.moveItem(at: item.url, to: dest)
+        } catch {
+            showFailures([(finalName, error)])
+            return
+        }
+        desktopView?.selectWhenAppearing(names: [finalName])
+        if let cell = preferred.removeValue(forKey: item.name) { preferred[finalName] = cell }
+        store.setLayout(preferred, for: Self.displayKey)
+        history.push(.init(title: L("ctx.rename", "Rename"), step: .files([.moved(from: item.url, to: dest)])))
     }
 
     func copyToPasteboard(_ urls: [URL]) {
@@ -389,71 +458,271 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         pb.writeObjects(urls as [NSURL])
     }
 
-    func pasteFiles(at cell: Cell?) {
+    /// - Parameter move: move the files here instead of copying them (⌥⌘V, like Finder).
+    func pasteFiles(at cell: Cell?, move: Bool = false) {
         guard let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
                                                          options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return }
-        importFiles(urls, copy: true, at: cell ?? LayoutEngine.firstFree(occupied: Set(effective.values), in: currentGrid()) ?? Cell(col: 0, row: 0))
+        importFiles(urls, copy: !move, at: cell ?? LayoutEngine.firstFree(occupied: takenCells, in: currentGrid()) ?? Cell(col: 0, row: 0))
     }
 
     func newFolder(at cell: Cell?) {
         let grid = currentGrid()
-        let occupied = Set(effective.values)
+        let occupied = takenCells
         let target = cell.flatMap { LayoutEngine.nearestFree(to: $0, occupied: occupied, in: grid) }
             ?? LayoutEngine.firstFree(occupied: occupied, in: grid)
-        let url = FileOps.uniqueURL(for: L("newFolder.name", "untitled folder"), in: desktopURL)
+        let url = FileOps.uniqueURL(for: L("newFolder.name", "untitled folder"), in: desktopURL, isFolder: true, taken: reservedNames)
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             if let target { pendingPlacements[url.lastPathComponent] = (target, Date().addingTimeInterval(15)) }
             pendingRename = url.lastPathComponent
+            history.push(.init(title: L("ctx.newFolder", "New Folder"), step: .files([.created(url)])))
             watcher.reload()
         } catch {
-            NSLog("GridDesk: new folder failed: \(error)")
-            NSSound.beep()
+            showFailures([(url.lastPathComponent, error)])
         }
     }
 
     /// Files dropped or pasted onto the desktop.
     func importFiles(_ urls: [URL], copy: Bool, at cell: Cell) {
+        // Dragged from a Finder window that shows the desktop: just put the icons there.
+        let (here, elsewhere) = urls.partitioned { !copy && FileOps.sameLocation($0.deletingLastPathComponent(), desktopURL) }
+        if !here.isEmpty {
+            placeIcons(here.map(\.lastPathComponent), near: cell)
+            desktopView?.select(names: here.map(\.lastPathComponent))
+        }
+        guard !elsewhere.isEmpty else { return }
+
+        let plan = planArrivals(elsewhere, at: cell)
+        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), creating: plan.map(\.dest)) {
+            var result = FileJobResult()
+            for step in plan {
+                result.attempt(step.source) {
+                    copy ? .created(try FileOps.copy(step.source, to: step.dest))
+                        : .moved(from: step.source, to: try FileOps.move(step.source, to: step.dest))
+                }
+            }
+            return result
+        }
+    }
+
+    /// Files another app creates on request (pictures from a browser, Photos, mail attachments). Each one is
+    /// written to a temporary folder first, then moved to the desktop or `folder` like any other file.
+    func receivePromises(_ receivers: [NSFilePromiseReceiver], into folder: URL?, at cell: Cell) {
+        for receiver in receivers {
+            do {
+                let temp = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                       appropriateFor: desktopURL, create: true)
+                receiver.receivePromisedFiles(atDestination: temp, options: [:], operationQueue: promiseQueue) { url, error in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { [weak self] in
+                            if let error { self?.showFailures([(url.lastPathComponent, error)]); return }
+                            self?.adoptPromisedFile(url, into: folder, at: cell)
+                        }
+                    }
+                }
+            } catch {
+                showFailures([(desktopURL.lastPathComponent, error)])
+            }
+        }
+    }
+
+    private let promiseQueue = OperationQueue()
+
+    private func adoptPromisedFile(_ file: URL, into folder: URL?, at cell: Cell) {
+        let dest = folder.map { FileOps.uniqueURL(for: file.lastPathComponent, in: $0) } ?? planArrivals([file], at: cell)[0].dest
+        startJob(L("ctx.copy", "Copy"), creating: folder == nil ? [dest] : []) {
+            var result = FileJobResult()
+            result.attempt(file) { .created(try FileOps.move(file, to: dest)) }
+            rmdir(file.deletingLastPathComponent().path) // the temporary folder, once it is empty
+            return result
+        }
+    }
+
+    /// Cells in use, including those waiting for files that are still being copied.
+    private var takenCells: Set<Cell> { Set(effective.values).union(pendingPlacements.values.map(\.cell)) }
+
+    private func placeIcons(_ names: [String], near cell: Cell) {
+        changingLayout(L("undo.moveIcons", "Move Icons")) {
+            Settings.shared.autoArrange = false
+            let grid = currentGrid()
+            preferred = effective.filter { !names.contains($0.key) }
+            for name in names where effective[name] != nil {
+                preferred[name] = LayoutEngine.nearestFree(to: cell, occupied: Set(preferred.values), in: grid)
+            }
+        }
+    }
+
+    /// Picks a free name and a free cell near `cell` for every file about to arrive on the desktop.
+    private func planArrivals(_ sources: [URL], at cell: Cell) -> [(source: URL, dest: URL)] {
         let grid = currentGrid()
-        var occupied = Set(effective.values)
-        var plan: [(URL, URL, Cell?)] = []
-        for url in urls {
-            let alreadyHere = url.deletingLastPathComponent().standardizedFileURL == desktopURL.standardizedFileURL
-            if alreadyHere && !copy { continue }
-            let dest = FileOps.uniqueURL(for: url.lastPathComponent, in: desktopURL)
-            let target = LayoutEngine.nearestFree(to: cell, occupied: occupied, in: grid)
-            if let target { occupied.insert(target) }
-            plan.append((url, dest, target))
+        var plan: [(source: URL, dest: URL)] = []
+        for source in sources {
+            let dest = FileOps.uniqueURL(for: source.lastPathComponent, in: desktopURL,
+                                         isFolder: FileOps.isPlainFolder(source), taken: reservedNames)
+            reserve(dest, at: LayoutEngine.nearestFree(to: cell, occupied: takenCells, in: grid))
+            plan.append((source, dest))
         }
-        desktopView?.selectWhenAppearing = Set(plan.map { $0.1.lastPathComponent })
-        for (_, dest, target) in plan {
-            if let target { pendingPlacements[dest.lastPathComponent] = (target, Date().addingTimeInterval(30)) }
-        }
-        let ops = plan.map { ($0.0, $0.1) }
+        return plan
+    }
+
+    private func reserve(_ dest: URL, at cell: Cell?) {
+        reservedNames.insert(FileOps.nameKey(dest.lastPathComponent))
+        if let cell { pendingPlacements[dest.lastPathComponent] = (cell, .distantFuture) }
+    }
+
+    /// The free cell nearest to the icon of `source`.
+    private func cell(near source: URL) -> Cell? {
+        LayoutEngine.nearestFree(to: effective[source.lastPathComponent] ?? Cell(col: 0, row: 0), occupied: takenCells, in: currentGrid())
+    }
+
+    // MARK: - File jobs
+
+    /// Runs `work` in the background, then records it for undo and reports what failed.
+    /// - Parameter files: the desktop files it creates; their names and cells stay reserved until it is done.
+    private func startJob(_ title: String, creating files: [URL], work: @escaping @Sendable () -> FileJobResult) {
+        desktopView?.selectWhenAppearing(names: Set(files.map(\.lastPathComponent)))
+        jobStarted()
         DispatchQueue.global(qos: .userInitiated).async {
-            let fm = FileManager.default
-            for (src, dest) in ops {
+            let result = work()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    guard let self else { return }
+                    for file in files {
+                        self.reservedNames.remove(FileOps.nameKey(file.lastPathComponent))
+                        // The folder watcher may need a moment to notice the last file.
+                        self.pendingPlacements[file.lastPathComponent]?.expires = Date().addingTimeInterval(5)
+                    }
+                    if !result.changes.isEmpty { self.history.push(.init(title: title, step: .files(result.changes))) }
+                    self.watcher.reload()
+                    self.jobEnded()
+                    self.showFailures(result.failures.map { ($0.name, $0.error) })
+                }
+            }
+        }
+    }
+
+    private func jobStarted() {
+        activeJobs += 1
+        if jobActivity == nil {
+            // Keeps macOS from napping the app or putting the Mac to sleep in the middle of a copy.
+            jobActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Copying files")
+        }
+        // Only mention jobs that take a noticeable time.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.updateBusyIndicator() }
+    }
+
+    private func jobEnded() {
+        activeJobs -= 1
+        updateBusyIndicator()
+        guard activeJobs == 0 else { return }
+        if let activity = jobActivity { ProcessInfo.processInfo.endActivity(activity) }
+        jobActivity = nil
+        if quitWhenJobsFinish {
+            quitWhenJobsFinish = false
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+
+    private func updateBusyIndicator() {
+        statusMenu?.setBusy(activeJobs > 0 ? L("status.copying", "Copying…") : nil)
+    }
+
+    private func showFailures(_ failures: [(name: String, error: Error)]) {
+        guard let first = failures.first else { return }
+        for f in failures { NSLog("GridDesk: failed for %@: %@", f.name, "\(f.error)") }
+        let title = failures.count == 1
+            ? String(format: L("error.one", "“%@” couldn't be processed"), FileOps.shownName(first.name))
+            : String(format: L("error.many", "%d items couldn't be processed"), failures.count)
+        let lines = failures.prefix(6).map { f in
+            failures.count == 1 ? describe(f.error) : "• \(FileOps.shownName(f.name)): \(describe(f.error))"
+        }
+        showProblem(lines.joined(separator: "\n") + (failures.count > 6 ? "\n…" : ""), title: title)
+    }
+
+    private func describe(_ error: Error) -> String {
+        guard let e = error as? FileOpError else { return error.localizedDescription }
+        switch e {
+        case .intoItself: return L("error.intoItself", "A folder can't be copied or moved into itself.")
+        case .nameTaken: return L("error.nameTaken", "There is already an item with that name.")
+        case .missing: return L("error.missing", "The item is no longer there.")
+        case .toolFailed(let text): return text
+        }
+    }
+
+    private func showProblem(_ text: String, title: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = text
+        // Not modal right away: we may be in the middle of a drag or a layout update.
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+    }
+
+    // MARK: - Undo
+
+    var undoTitle: String? { history.undoTitle }
+    var redoTitle: String? { history.redoTitle }
+
+    func undo() { step(.undo) }
+    func redo() { step(.redo) }
+
+    private func step(_ direction: DesktopHistory.Direction) {
+        // A file job may still be producing what we would have to undo.
+        guard activeJobs == 0, let entry = history.pop(direction) else { NSSound.beep(); return }
+        switch entry.step {
+        case .layout(let old):
+            let current = layoutSnapshot()
+            let names = Set(items.map(\.name))
+            let known = old.cells.filter { names.contains($0.key) }
+            Settings.shared.sortKey = old.sortKey
+            Settings.shared.autoArrange = old.autoArrange
+            // Files that appeared since then keep their place unless an old icon wants it back.
+            preferred = LayoutEngine.merging(effective, into: known, in: currentGrid())
+            relayout()
+            history.pushBack(.init(title: entry.title, step: .layout(current)), after: direction)
+        case .tags(let old):
+            var current: [DesktopHistory.Tags] = []
+            var failures: [(name: String, error: Error)] = []
+            for t in old {
+                let state = FileTags.read(t.url)
                 do {
-                    if copy { try fm.copyItem(at: src, to: dest) } else { try fm.moveItem(at: src, to: dest) }
-                } catch {
-                    NSLog("GridDesk: import failed for \(src.path): \(error)")
+                    try FileTags.write(t.state, to: t.url)
+                    current.append(.init(url: t.url, state: state))
+                } catch { failures.append((t.url.lastPathComponent, error)) }
+            }
+            watcher.reload()
+            if !current.isEmpty { history.pushBack(.init(title: entry.title, step: .tags(current)), after: direction) }
+            showFailures(failures)
+        case .files(let changes):
+            jobStarted()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = FileOps.revert(changes)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { [weak self] in
+                        guard let self else { return }
+                        if !result.changes.isEmpty {
+                            self.history.pushBack(.init(title: entry.title, step: .files(result.changes)), after: direction)
+                        }
+                        let back = result.changes.compactMap { change -> String? in
+                            guard case .moved(_, let to) = change,
+                                  FileOps.sameLocation(to.deletingLastPathComponent(), self.desktopURL) else { return nil }
+                            return to.lastPathComponent
+                        }
+                        self.desktopView?.selectWhenAppearing(names: Set(back))
+                        self.watcher.reload()
+                        self.jobEnded()
+                        self.showFailures(result.failures.map { ($0.name, $0.error) })
+                    }
                 }
             }
         }
     }
 
     // MARK: - Finder-style item commands
-
-    /// Reserves the free cell nearest to `source` for a file that is about to be created.
-    private func reserveCell(near source: URL, for newName: String) {
-        let grid = currentGrid()
-        let occupied = Set(effective.values).union(pendingPlacements.values.map(\.cell))
-        let start = effective[source.lastPathComponent] ?? Cell(col: 0, row: 0)
-        if let cell = LayoutEngine.nearestFree(to: start, occupied: occupied, in: grid) {
-            pendingPlacements[newName] = (cell, Date().addingTimeInterval(60))
-        }
-    }
 
     func showInfo(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
@@ -468,81 +737,88 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     }
 
     func duplicate(_ urls: [URL]) {
-        var jobs: [(URL, URL)] = []
+        var jobs: [(source: URL, dest: URL)] = []
         for url in urls {
-            let ns = url.lastPathComponent as NSString
-            let ext = ns.pathExtension
-            let base = String(format: L("duplicate.name", "%@ copy"), ext.isEmpty ? ns as String : ns.deletingPathExtension)
-            let dest = FileOps.uniqueURL(for: ext.isEmpty ? base : base + "." + ext, in: url.deletingLastPathComponent())
-            reserveCell(near: url, for: dest.lastPathComponent)
+            let isFolder = FileOps.isPlainFolder(url)
+            let parts = FileOps.splitName(url.lastPathComponent, isFolder: isFolder)
+            let name = FileOps.joinName(String(format: L("duplicate.name", "%@ copy"), parts.base), parts.ext)
+            let dest = FileOps.uniqueURL(for: name, in: desktopURL, isFolder: isFolder, taken: reservedNames)
+            reserve(dest, at: cell(near: url))
             jobs.append((url, dest))
         }
-        desktopView?.selectWhenAppearing = Set(jobs.map { $0.1.lastPathComponent })
-        DispatchQueue.global(qos: .userInitiated).async {
-            for (src, dest) in jobs {
-                do { try FileManager.default.copyItem(at: src, to: dest) } catch { NSLog("GridDesk: duplicate failed: \(error)") }
+        startJob(L("ctx.duplicate", "Duplicate"), creating: jobs.map(\.dest)) { [jobs] in
+            var result = FileJobResult()
+            for job in jobs {
+                result.attempt(job.source) { .created(try FileOps.copy(job.source, to: job.dest)) }
             }
+            return result
         }
     }
 
     func makeAlias(_ urls: [URL]) {
-        var made: Set<String> = []
+        var result = FileJobResult()
         for url in urls {
-            let name = String(format: L("alias.name", "%@ alias"), url.lastPathComponent)
-            let dest = FileOps.uniqueURL(for: name, in: url.deletingLastPathComponent())
-            do {
+            result.attempt(url) {
+                let name = String(format: L("alias.name", "%@ alias"), url.lastPathComponent)
+                let dest = FileOps.uniqueURL(for: name, in: desktopURL, isFolder: true, taken: reservedNames)
                 let data = try url.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
-                reserveCell(near: url, for: dest.lastPathComponent)
                 try URL.writeBookmarkData(data, to: dest)
-                made.insert(dest.lastPathComponent)
-            } catch {
-                NSLog("GridDesk: make alias failed: \(error)")
-                NSSound.beep()
+                if let cell = cell(near: url) { pendingPlacements[dest.lastPathComponent] = (cell, Date().addingTimeInterval(15)) }
+                return .created(dest)
             }
         }
-        desktopView?.selectWhenAppearing = made
+        let made = result.changes.compactMap { change -> String? in
+            if case .created(let url) = change { return url.lastPathComponent }
+            return nil
+        }
+        if !made.isEmpty { history.push(.init(title: L("ctx.makeAlias", "Make Alias"), step: .files(result.changes))) }
+        desktopView?.selectWhenAppearing(names: Set(made))
+        watcher.reload()
+        showFailures(result.failures.map { ($0.name, $0.error) })
     }
 
     func compress(_ urls: [URL]) {
         guard let first = urls.first else { return }
-        let dir = first.deletingLastPathComponent()
-        let zipName = urls.count == 1 ? first.lastPathComponent + ".zip" : L("compress.archiveName", "Archive") + ".zip"
-        let dest = FileOps.uniqueURL(for: zipName, in: dir)
-        reserveCell(near: first, for: dest.lastPathComponent)
-        desktopView?.selectWhenAppearing = [dest.lastPathComponent]
-        DispatchQueue.global(qos: .userInitiated).async {
-            let p = Process()
-            if urls.count == 1 {
-                p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                p.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", first.path, dest.path]
-            } else {
-                p.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-                p.currentDirectoryURL = dir
-                p.arguments = ["-q", "-r", "-y", dest.path] + urls.map(\.lastPathComponent)
-            }
-            do { try p.run(); p.waitUntilExit() } catch { NSLog("GridDesk: compress failed: \(error)") }
+        let base = urls.count == 1 ? first.lastPathComponent : L("compress.archiveName", "Archive")
+        let dest = FileOps.uniqueURL(for: base + ".zip", in: desktopURL, taken: reservedNames)
+        reserve(dest, at: cell(near: first))
+        startJob(L("ctx.compress", "Compress"), creating: [dest]) {
+            var result = FileJobResult()
+            result.attempt(dest) { .created(try FileOps.compress(urls, to: dest)) }
+            return result
         }
     }
 
     func setLabel(_ label: Int, for urls: [URL]) {
+        var before: [DesktopHistory.Tags] = []
+        var failures: [(name: String, error: Error)] = []
         for url in urls {
-            var u = url
-            var values = URLResourceValues()
-            values.labelNumber = label
-            do { try u.setResourceValues(values) } catch { NSLog("GridDesk: set label failed: \(error)") }
+            let old = FileTags.read(url)
+            do {
+                try FileTags.write(FileTags.applying(label: label, to: old, colourNames: NSWorkspace.shared.fileLabels), to: url)
+                before.append(.init(url: url, state: old))
+            } catch { failures.append((url.lastPathComponent, error)) }
         }
+        if !before.isEmpty { history.push(.init(title: L("ctx.tags", "Tags"), step: .tags(before))) }
         watcher.reload()
+        showFailures(failures)
     }
 
     /// Files dropped onto a folder icon.
     func transfer(_ urls: [URL], into folder: URL, copy: Bool) {
-        let sources = urls.filter { $0.standardizedFileURL != folder.standardizedFileURL }
-        DispatchQueue.global(qos: .userInitiated).async {
+        let sources = urls.filter { !FileOps.sameLocation($0, folder) }
+        startJob(copy ? L("ctx.copy", "Copy") : L("undo.move", "Move"), creating: []) {
+            var result = FileJobResult()
             for url in sources {
-                do { try FileOps.transfer(url, into: folder, copy: copy) } catch {
-                    NSLog("GridDesk: transfer failed for \(url.path): \(error)")
-                }
+                result.attempt(url) { try FileOps.transfer(url, into: folder, copy: copy) }
             }
+            return result
         }
+    }
+}
+
+private extension Array {
+    func partitioned(_ matches: (Element) -> Bool) -> (matching: [Element], rest: [Element]) {
+        (filter(matches), filter { !matches($0) })
     }
 }

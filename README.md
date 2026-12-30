@@ -50,7 +50,9 @@ GridDesk keeps the desktop folder exactly as it is and only changes how it is sh
 - **Item info** under the label (for example a file's size or a folder's item count), like Finder's "Show item info".
 - **Colour tags like Finder:** tagged folders are painted in their tag colour, and the context menu has Finder's row of tag dots.
 - **Finder-style file actions:** open, Open With, Quick Look, rename, move to Trash, Get Info, Compress, Duplicate, Make Alias, Share, copy/paste and new folder. New files appear right next to the original.
-- **Drag in and out:** drop files from other apps onto the desktop, or drag desktop icons into other apps and Finder windows.
+- **Undo for everything:** <kbd>⌘</kbd><kbd>Z</kbd> takes back moved icons, sorting, renames, copies, moves, tags and files sent to the Trash.
+- **Careful with your files:** copying never overwrites anything, a failed copy leaves no half-written file behind, and you are told when something goes wrong.
+- **Drag in and out:** drop files, browser pictures or mail attachments from other apps onto the desktop, or drag desktop icons into other apps and Finder windows.
 - **Settings in the menu bar:** icon size, spacing, label lines, text size, item info, sorting and launch at login.
 - **Safe by design:** Finder's icons come back when you quit GridDesk, and a watchdog restores them if GridDesk crashes.
 - English and Turkish interface.
@@ -106,6 +108,8 @@ GridDesk behaves like the desktop you already know:
 | Quick Look | <kbd>Space</kbd> |
 | Select all | <kbd>⌘</kbd><kbd>A</kbd> |
 | Copy / paste files | <kbd>⌘</kbd><kbd>C</kbd> / <kbd>⌘</kbd><kbd>V</kbd> |
+| Move copied files here | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd> |
+| Undo / redo | <kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> |
 | New folder | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd> |
 | Move the selection | Arrow keys |
 | Move icons | Drag; they snap to the grid |
@@ -196,7 +200,9 @@ GridDesk masaüstü klasörüne dokunmaz, yalnızca nasıl gösterildiğini değ
 - Etiketin altında **öğe bilgisi** (örneğin bir dosyanın boyutu ya da bir klasördeki öğe sayısı), Finder'daki "Öğe bilgisini göster" gibi.
 - **Finder gibi renk etiketleri:** etiketli klasörler etiket renginde görünür; sağ tık menüsünde Finder'daki renkli etiket noktaları vardır.
 - **Finder tarzı dosya işlemleri:** açma, Birlikte Aç, Hızlı Bakış, yeniden adlandırma, Çöp Sepeti'ne taşıma, Bilgi Al, Sıkıştır, Çoğalt, Takma Ad Yap, Paylaş, kopyala/yapıştır ve yeni klasör. Yeni dosyalar kaynağın hemen yanında belirir.
-- **İçeri ve dışarı sürükleme:** başka uygulamalardan masaüstüne dosya bırakın ya da masaüstü simgelerini başka uygulamalara ve Finder pencerelerine sürükleyin.
+- **Her şey geri alınır:** <kbd>⌘</kbd><kbd>Z</kbd>; taşınan simgeleri, sıralamayı, ad değişikliklerini, kopyalamaları, taşımaları, etiketleri ve çöpe atılanları geri getirir.
+- **Dosyalarınıza dikkat eder:** kopyalama hiçbir dosyanın üzerine yazmaz, yarıda kalan kopya çöp bırakmaz ve bir sorun olursa size söylenir.
+- **İçeri ve dışarı sürükleme:** başka uygulamalardan masaüstüne dosya, tarayıcıdan resim veya e-posta eki bırakın ya da masaüstü simgelerini başka uygulamalara ve Finder pencerelerine sürükleyin.
 - **Menü çubuğunda ayarlar:** simge boyutu, aralık, etiket satırları, yazı boyutu, öğe bilgisi, sıralama ve girişte başlatma.
 - **Güvenli tasarım:** GridDesk'ten çıktığınızda Finder simgeleri geri gelir; GridDesk çökerse bir bekçi (watchdog) süreci onları geri yükler.
 - İngilizce ve Türkçe arayüz.
@@ -252,6 +258,8 @@ GridDesk alıştığınız masaüstü gibi davranır:
 | Hızlı Bakış | <kbd>Boşluk</kbd> |
 | Tümünü seç | <kbd>⌘</kbd><kbd>A</kbd> |
 | Dosyaları kopyala / yapıştır | <kbd>⌘</kbd><kbd>C</kbd> / <kbd>⌘</kbd><kbd>V</kbd> |
+| Kopyalanan dosyaları buraya taşı | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd> |
+| Geri al / yinele | <kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> |
 | Yeni klasör | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd> |
 | Seçimi taşı | Ok tuşları |
 | Simgeleri taşı | Sürükleyin; ızgaraya oturur |

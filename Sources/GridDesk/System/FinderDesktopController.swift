@@ -42,13 +42,14 @@ enum FinderDesktopController {
     }
 
     /// Turns Finder's desktop icons back on and relaunches Finder. Does nothing if they are not hidden.
-    static func restoreFinderIcons() {
+    /// - Parameter relaunch: false when the user is logging out: Finder is about to quit anyway.
+    static func restoreFinderIcons(relaunch: Bool = true) {
         guard finderIconsHidden else { return }
         let status = run("/usr/bin/defaults", ["delete", finderDomain, createDesktopKey])
         if status != 0 || finderIconsHidden {
             run("/usr/bin/defaults", ["write", finderDomain, createDesktopKey, "-bool", "true"])
         }
-        relaunchFinder()
+        if relaunch { relaunchFinder() }
     }
 
     private static func relaunchFinder() {
@@ -84,17 +85,33 @@ enum FinderDesktopController {
     /// Spawns a detached shell (own session via `POSIX_SPAWN_SETSID`, so it is not killed with our process group by
     /// launchd) that waits for this process to disappear — including `kill -9` and crashes — and then restores
     /// Finder's desktop icons if `CreateDesktop` is still false. Runs at most once per app run.
+    /// It waits on a pipe whose other end we hold open: the kernel closes it when we die, however that happens,
+    /// so the watchdog sleeps the whole time instead of checking every few seconds.
     static func startWatchdog() {
         watchdogLock.lock()
         defer { watchdogLock.unlock() }
         guard !watchdogStarted else { return }
 
-        let pid = getpid()
+        var pipeEnds: [Int32] = [-1, -1]
+        guard pipe(&pipeEnds) == 0 else {
+            NSLog("GridDesk: failed to create the watchdog pipe: %s", strerror(errno))
+            return
+        }
+        let (readEnd, writeEnd) = (pipeEnds[0], pipeEnds[1])
+        // No child process may inherit our end, or it would keep the watchdog waiting after we are gone.
+        _ = fcntl(readEnd, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(writeEnd, F_SETFD, FD_CLOEXEC)
+        defer {
+            close(readEnd)
+            if !watchdogStarted { close(writeEnd) } // otherwise open until this process ends
+        }
+
         let processName = shellQuote(ProcessInfo.processInfo.processName)
         // If another GridDesk instance is running by the time we die (quick relaunch), it owns the desktop and
         // has its own watchdog, so leave the setting alone.
         let script = """
-        while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 2; done
+        read -r _
+        /bin/sleep 2
         if /usr/bin/pgrep -U \(getuid()) -x \(processName) >/dev/null 2>&1; then exit 0; fi
         v=$(/usr/bin/defaults read \(finderDomain) \(createDesktopKey) 2>/dev/null)
         case "$v" in
@@ -123,7 +140,7 @@ enum FinderDesktopController {
             return
         }
         defer { posix_spawn_file_actions_destroy(&fileActions) }
-        posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_adddup2(&fileActions, readEnd, 0)
         posix_spawn_file_actions_addopen(&fileActions, 1, "/dev/null", O_WRONLY, 0)
         posix_spawn_file_actions_addopen(&fileActions, 2, "/dev/null", O_WRONLY, 0)
 

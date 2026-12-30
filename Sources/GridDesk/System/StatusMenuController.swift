@@ -39,6 +39,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         rebuildMenu()
     }
 
+    /// Shows `text` next to the icon while files are being copied; nil hides it.
+    func setBusy(_ text: String?) {
+        statusItem.button?.title = text.map { " " + $0 } ?? ""
+        statusItem.button?.imagePosition = text == nil ? .imageOnly : .imageLeading
+    }
+
     // MARK: - NSMenuDelegate
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -137,16 +143,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func arrangeBy(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let key = SortKey(rawValue: raw) else { return }
-        Settings.shared.sortKey = key
         actions?.arrange(by: key)
     }
 
     @objc private func toggleAutoArrange(_ sender: NSMenuItem) {
-        let settings = Settings.shared
-        settings.autoArrange.toggle()
-        if settings.autoArrange {
-            actions?.arrange(by: settings.sortKey)
-        }
+        actions?.toggleAutoArrange()
     }
 
     @objc private func cleanUp(_ sender: NSMenuItem) {

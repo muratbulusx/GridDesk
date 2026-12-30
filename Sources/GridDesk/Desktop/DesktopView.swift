@@ -15,7 +15,9 @@ final class DesktopView: NSView {
 
     private(set) var selection = Set<String>() { didSet { syncSelection() } }
     /// Names to select as soon as they appear (after a rename, paste or drop).
-    var selectWhenAppearing = Set<String>()
+    private var arrivals = Set<String>()
+    /// The part of the selection that was made that way.
+    private var autoSelected = Set<String>()
     private var focusName: String?
 
     // Mouse tracking
@@ -32,6 +34,7 @@ final class DesktopView: NSView {
     private var dragAnchor: Cell?
     private var dragGrabOffset: NSPoint = .zero
     private var dropCells: [Cell] = [] { didSet { if dropCells != oldValue { needsDisplay = true } } }
+    private var incoming: Incoming?
     private var dropFolderName: String? {
         didSet {
             if let old = oldValue { itemViews[old]?.isDropTarget = false }
@@ -50,7 +53,7 @@ final class DesktopView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -73,6 +76,8 @@ final class DesktopView: NSView {
         for (name, view) in itemViews where byName[name] == nil {
             if name == renameName { endRename(commit: false) }
             view.removeFromSuperview()
+            IconProvider.shared.invalidate(url: view.item.url)
+            ItemInfoProvider.shared.invalidate(url: view.item.url)
             itemViews[name] = nil
             imageKeys[name] = nil
         }
@@ -103,15 +108,31 @@ final class DesktopView: NSView {
             }
             if gridChanged { view.needsDisplay = true }
         }
-        let appeared = selectWhenAppearing.filter { byName[$0] != nil }
+        let appeared = arrivals.filter { byName[$0] != nil }
         if !appeared.isEmpty {
-            selection = appeared
+            // Files of one batch arrive one by one; keep the earlier ones selected.
+            let earlier = selection == autoSelected ? selection.filter { byName[$0] != nil } : []
+            selection = appeared.union(earlier)
+            autoSelected = selection
             focusName = appeared.first
-            selectWhenAppearing.subtract(appeared)
+            arrivals.subtract(appeared)
         } else {
             selection = selection.filter { byName[$0] != nil }
         }
         if let r = renameName, let v = itemViews[r] { positionRenameField(over: v) }
+    }
+
+    /// Selects these files as soon as they show up (after a copy, rename or undo) — unless the user clicks or
+    /// types before that, so the selection never changes under their hands.
+    func selectWhenAppearing(names: Set<String>) {
+        arrivals = names.filter { items[$0] == nil }
+        autoSelected = []
+        let present = names.subtracting(arrivals)
+        if !present.isEmpty {
+            selection = present
+            autoSelected = present
+            focusName = present.first
+        }
     }
 
     func refreshAllItemViews() {
@@ -181,6 +202,8 @@ final class DesktopView: NSView {
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(self)
         if renameField != nil { endRename(commit: true) }
+        arrivals = []
+        contextCell = nil
 
         let p = convert(event.locationInWindow, from: nil)
         let flags = event.modifierFlags
@@ -343,6 +366,14 @@ final class DesktopView: NSView {
         let paste = menuItem(L("ctx.paste", "Paste"), #selector(paste(_:)), "v")
         paste.isEnabled = pasteboardHasFiles
         menu.addItem(paste)
+        // Hold ⌥ to move the copied files here instead, like Finder.
+        let move = menuItem(L("ctx.pasteMove", "Move Items Here"), #selector(pasteMoving(_:)), "v", [.command, .option])
+        move.isAlternate = true
+        menu.addItem(move)
+        if controller?.undoTitle != nil {
+            menu.addItem(.separator())
+            menu.addItem(menuItem("", #selector(undo(_:)), "z")) // titled in validateMenuItem
+        }
         menu.addItem(.separator())
         let sortBy = NSMenuItem(title: L("ctx.sortBy", "Sort By"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -430,6 +461,21 @@ final class DesktopView: NSView {
         controller?.pasteFiles(at: cell)
     }
 
+    @objc func pasteMoving(_ sender: Any?) {
+        let cell = contextCell
+        contextCell = nil
+        controller?.pasteFiles(at: cell, move: true)
+    }
+
+    @objc func undo(_ sender: Any?) {
+        // While a name is being edited, undo the typing.
+        if let editor = renameField?.currentEditor() { editor.undoManager?.undo() } else { controller?.undo() }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if let editor = renameField?.currentEditor() { editor.undoManager?.redo() } else { controller?.redo() }
+    }
+
     @objc override func selectAll(_ sender: Any?) {
         selection = Set(items.keys)
     }
@@ -457,14 +503,10 @@ final class DesktopView: NSView {
 
     @objc func sortBy(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let key = SortKey(rawValue: raw) else { return }
-        Settings.shared.sortKey = key
         controller?.arrange(by: key)
     }
 
-    @objc func toggleAutoArrange(_ sender: Any?) {
-        Settings.shared.autoArrange.toggle()
-        if Settings.shared.autoArrange { controller?.arrange(by: Settings.shared.sortKey) }
-    }
+    @objc func toggleAutoArrange(_ sender: Any?) { controller?.toggleAutoArrange() }
 
     @objc func cleanUp(_ sender: Any?) { controller?.cleanUp() }
 
@@ -493,16 +535,30 @@ final class DesktopView: NSView {
             return !selection.isEmpty
         case #selector(renameSelection(_:)):
             return selection.count == 1
-        case #selector(paste(_:)):
+        case #selector(paste(_:)), #selector(pasteMoving(_:)):
             return pasteboardHasFiles
+        case #selector(undo(_:)):
+            return validate(menuItem, title: controller?.undoTitle, plain: L("menu.undo", "Undo"), format: L("menu.undoAction", "Undo %@"))
+        case #selector(redo(_:)):
+            return validate(menuItem, title: controller?.redoTitle, plain: L("menu.redo", "Redo"), format: L("menu.redoAction", "Redo %@"))
+        case #selector(toggleAutoArrange(_:)):
+            menuItem.state = Settings.shared.autoArrange ? .on : .off
+            return true
         default:
             return true
         }
     }
 
+    private func validate(_ item: NSMenuItem, title: String?, plain: String, format: String) -> Bool {
+        if renameField != nil { item.title = plain; return true }
+        item.title = title.map { String(format: format, $0) } ?? plain
+        return title != nil
+    }
+
     // MARK: - Keyboard
 
     override func keyDown(with event: NSEvent) {
+        arrivals = []
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let cmd = flags.contains(.command)
         switch event.keyCode {
@@ -526,7 +582,8 @@ final class DesktopView: NSView {
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case "a": selectAll(nil)
                 case "c": copy(nil)
-                case "v": paste(nil)
+                case "v": if flags.contains(.option) { pasteMoving(nil) } else { paste(nil) }
+                case "z": if flags.contains(.shift) { redo(nil) } else { undo(nil) }
                 case "o": openSelection(nil)
                 case "i": getInfo(nil)
                 case "d": duplicateSelection(nil)
@@ -592,7 +649,8 @@ final class DesktopView: NSView {
         renameCancelled = false
         view.isRenaming = true
 
-        let field = NSTextField(string: item.name)
+        let shown = FileOps.shownName(item.name)
+        let field = NSTextField(string: shown)
         field.font = Settings.shared.labelFont
         field.alignment = .center
         field.isBordered = true
@@ -613,10 +671,8 @@ final class DesktopView: NSView {
         positionRenameField(over: view)
         window?.makeFirstResponder(field)
         if let editor = field.currentEditor() {
-            let ns = item.name as NSString
-            let ext = ns.pathExtension
-            let base = (item.isFolder || ext.isEmpty) ? ns.length : ns.length - ext.count - 1
-            editor.selectedRange = NSRange(location: 0, length: max(0, base))
+            let base = FileOps.splitName(shown, isFolder: item.isFolder).base
+            editor.selectedRange = NSRange(location: 0, length: (base as NSString).length)
         }
     }
 
@@ -637,7 +693,7 @@ final class DesktopView: NSView {
         field.removeFromSuperview()
         itemViews[name]?.isRenaming = false
         window?.makeFirstResponder(self)
-        if commit, !renameCancelled, !newName.isEmpty, newName != name, let item = items[name] {
+        if commit, !renameCancelled, !newName.isEmpty, newName != FileOps.shownName(name), let item = items[name] {
             controller?.rename(item, to: newName)
         }
     }
@@ -708,8 +764,33 @@ extension DesktopView {
         (info.draggingSource as? DesktopView) === self && !dragNames.isEmpty
     }
 
-    private func droppedURLs(_ info: NSDraggingInfo) -> [URL] {
-        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    /// What an incoming drag carries. Read once per drag: `draggingUpdated` runs for every mouse move.
+    private struct Incoming {
+        let sequence: Int
+        let urls: [URL]
+        /// Files the other app will only create once they are dropped (browser pictures, Photos, mail).
+        let promises: [NSFilePromiseReceiver]
+        var sameVolume: [String: Bool] = [:]
+        var count: Int { urls.isEmpty ? promises.count : urls.count }
+    }
+
+    private func incomingDrag(_ info: NSDraggingInfo) -> Incoming {
+        if let known = incoming, known.sequence == info.draggingSequenceNumber { return known }
+        let pasteboard = info.draggingPasteboard
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let promises = urls.isEmpty ? pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? [] : []
+        let fresh = Incoming(sequence: info.draggingSequenceNumber, urls: urls, promises: promises)
+        incoming = fresh
+        return fresh
+    }
+
+    private func onSameVolume(_ info: NSDraggingInfo, as destination: URL) -> Bool {
+        var drag = incomingDrag(info)
+        if let known = drag.sameVolume[destination.path] { return known }
+        let same = drag.urls.allSatisfy { FileOps.sameVolume($0, destination) }
+        drag.sameVolume[destination.path] = same
+        incoming = drag
+        return same
     }
 
     /// The cell the grabbed item would land on for a drag at `point`.
@@ -720,13 +801,16 @@ extension DesktopView {
         return grid.cell(at: center)
     }
 
+    /// Finder's rules: move on the same disk, copy from another one; ⌥ always copies, ⌘ always moves —
+    /// but only what the other app allows.
     private func externalOperation(_ info: NSDraggingInfo, destination: URL) -> NSDragOperation {
         let mask = info.draggingSourceOperationMask
-        let urls = droppedURLs(info)
-        guard !urls.isEmpty else { return [] }
-        let wantsCopy = NSEvent.modifierFlags.contains(.option)
-        let sameVolume = urls.allSatisfy { FileOps.sameVolume($0, destination) }
-        if !wantsCopy, sameVolume, mask.contains(.move) || mask.contains(.generic) { return .move }
+        let drag = incomingDrag(info)
+        guard drag.count > 0 else { return [] }
+        let flags = NSEvent.modifierFlags
+        let prefersMove = !drag.urls.isEmpty && !flags.contains(.option)
+            && (flags.contains(.command) || onSameVolume(info, as: destination))
+        if prefersMove, mask.contains(.move) || mask.contains(.generic) { return .move }
         if mask.contains(.copy) { return .copy }
         if mask.contains(.generic) { return .generic }
         return []
@@ -745,6 +829,10 @@ extension DesktopView {
         if isOwnDrag {
             guard let anchor = dragAnchor else { return [] }
             let target = targetCell(forDragAt: p)
+            if NSEvent.modifierFlags.contains(.option) {
+                dropCells = freeCells(near: target, count: dragNames.count)
+                return .copy
+            }
             let moved = LayoutEngine.move(ids: dragNames, from: anchor, to: target, layout: layout, in: grid)
             dropCells = dragNames.compactMap { moved[$0] }
             return .move
@@ -752,16 +840,19 @@ extension DesktopView {
         guard let desktop = controller?.desktopURL else { return [] }
         let op = externalOperation(info, destination: desktop)
         if op.isEmpty { dropCells = []; return [] }
-        let start = grid.cell(at: p)
+        dropCells = freeCells(near: grid.cell(at: p), count: incomingDrag(info).count)
+        return op
+    }
+
+    private func freeCells(near start: Cell, count: Int) -> [Cell] {
         var occupied = Set(layout.values)
         var cells: [Cell] = []
-        for _ in droppedURLs(info).prefix(50) {
+        for _ in 0..<min(count, 50) {
             guard let c = LayoutEngine.nearestFree(to: start, occupied: occupied, in: grid) else { break }
             cells.append(c)
             occupied.insert(c)
         }
-        dropCells = cells
-        return op
+        return cells
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
@@ -777,13 +868,20 @@ extension DesktopView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let p = convert(sender.draggingLocation, from: nil)
         let isOwnDrag = isInternal(sender)
-        let urls = isOwnDrag ? dragNames.compactMap { items[$0]?.url } : droppedURLs(sender)
-        defer { dropCells = []; dropFolderName = nil }
-        guard !urls.isEmpty, let controller else { return false }
+        let drag = incomingDrag(sender)
+        let urls = isOwnDrag ? dragNames.compactMap { items[$0]?.url } : drag.urls
+        defer { dropCells = []; dropFolderName = nil; incoming = nil }
+        guard let controller, !urls.isEmpty || !drag.promises.isEmpty else { return false }
 
         if let folderName = dropFolderName, let folder = items[folderName] {
-            let copy = NSEvent.modifierFlags.contains(.option) || (!isOwnDrag && !urls.allSatisfy { FileOps.sameVolume($0, folder.url) })
-            controller.transfer(urls, into: folder.url, copy: copy)
+            let op = isOwnDrag ? (NSEvent.modifierFlags.contains(.option) ? .copy : .move)
+                : externalOperation(sender, destination: folder.url)
+            guard !op.isEmpty else { return false }
+            if urls.isEmpty {
+                controller.receivePromises(drag.promises, into: folder.url, at: grid.cell(at: p))
+            } else {
+                controller.transfer(urls, into: folder.url, copy: op != .move)
+            }
             return true
         }
         if isOwnDrag {
@@ -796,6 +894,11 @@ extension DesktopView {
             return true
         }
         let op = externalOperation(sender, destination: controller.desktopURL)
+        guard !op.isEmpty else { return false }
+        if urls.isEmpty {
+            controller.receivePromises(drag.promises, into: nil, at: grid.cell(at: p))
+            return true
+        }
         controller.importFiles(urls, copy: op != .move, at: grid.cell(at: p))
         return true
     }
