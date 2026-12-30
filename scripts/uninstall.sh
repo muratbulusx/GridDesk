@@ -52,7 +52,15 @@ if defaults read "$BUNDLE_ID" > /dev/null 2>&1; then
     defaults delete "$BUNDLE_ID" || true
 fi
 
-# 5. Login item: registered via SMAppService, macOS drops it once the app is gone.
+# 5. The permission to keep the Mac awake with the lid closed.
+LID_RULE="/etc/sudoers.d/griddesk-lid"
+if [[ -e "$LID_RULE" ]]; then
+    echo "==> Removing $LID_RULE (needs your password)"
+    sudo /usr/bin/pmset disablesleep 0 || true
+    sudo rm -f "$LID_RULE"
+fi
+
+# 6. Login item: registered via SMAppService, macOS drops it once the app is gone.
 echo
 echo "If \"Launch at login\" was on, check System Settings > General > Login Items"
 echo "and remove any leftover $APP_NAME entry."

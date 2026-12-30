@@ -76,6 +76,8 @@ protocol GridDeskActions: AnyObject {
     func arrange(by key: SortKey)
     /// Turn Auto Arrange on or off.
     func toggleAutoArrange()
+    /// Let the user pick files anywhere and what to turn them into.
+    func chooseFilesToConvert()
     /// Open the desktop folder in Finder.
     func revealDesktopFolder()
     /// Restore Finder's own desktop icons and quit.

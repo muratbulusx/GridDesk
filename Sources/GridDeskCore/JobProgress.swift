@@ -23,7 +23,12 @@ public final class JobProgress: @unchecked Sendable {
     /// Bytes processed of the source being worked on.
     func update(_ bytes: Int64) { lock.withLock { current = max(current, bytes) } }
 
-    func finish(_ source: URL) {
+    /// For work that knows how far it is by itself, such as converting a video.
+    public func report(_ fraction: Double, of source: URL) {
+        lock.withLock { current = max(current, Int64(Double(sizes?[source] ?? 0) * min(1, max(0, fraction)))) }
+    }
+
+    public func finish(_ source: URL) {
         lock.withLock {
             finished.insert(source)
             current = 0

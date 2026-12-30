@@ -79,8 +79,102 @@
 "error.nameTaken" = "Bu adda bir öğe zaten var.";
 "error.missing" = "Öğe artık yerinde değil.";
 "error.badName" = "Bu ad kullanılamaz. Adlar noktayla başlayamaz ve iki nokta üst üste içeremez.";
-"alert.busy.title" = "GridDesk hâlâ dosya kopyalıyor";
-"alert.busy.text" = "Şimdi çıkarsan kopyalanmakta olan dosyalar yarım kalır.";
+"alert.busy.title" = "GridDesk hâlâ dosyalarla çalışıyor";
+"alert.busy.text" = "Şimdi çıkarsan kopyalanan ya da dönüştürülen dosyalar yarım kalır.";
 "alert.busy.wait" = "Bitince Çık";
 "alert.busy.quit" = "Şimdi Çık";
 "alert.cancel" = "Vazgeç";
+
+"awake.battery" = "Pil %%%d'e indiği için kapandı.";
+"awake.display" = "Ekran da açık kalsın";
+"awake.failed" = "macOS uyanık kalmayı kabul etmedi.";
+"awake.floor" = "Pil şu seviyeye inince kapat";
+"awake.forever" = "Kapatana kadar";
+"awake.hint" = "Ne kadar uyanık kalacağını seç";
+"awake.hours" = "%d sa";
+"awake.left" = "%1$@ kaldı, saat %2$@'e kadar";
+"awake.lid" = "Kapak kapalıyken de çalışsın";
+"awake.lid.off" = "Uyanık tut açıkken geçerli";
+"awake.lid.on" = "Açık: kapağı kapatınca Mac çalışmaya devam eder. Bu haldeyken çantaya koyma.";
+"awake.lid.sleeps" = "Kapalı: kapağı indirince Mac uyur";
+"awake.lid.preparing" = "macOS'a soruluyor…";
+"awake.lidFailed" = "macOS kapak ayarını kabul etmedi.";
+"awake.lidStuck" = "Mac hâlâ kapak kapalıyken uyumuyor. Düzelmesi için yeniden başlat.";
+"awake.minutes" = "%d dk";
+"awake.off" = "Mac her zamanki gibi uyur";
+"awake.on" = "Mac uyanık kalıyor";
+"awake.permission" = "GridDesk, kapak kapalıyken Mac'i uyanık tutmak için bir kereliğine izin istiyor.";
+"awake.until" = "Saat…";
+"awake.untilStart" = "O saate kadar uyanık tut";
+
+"convert.csv" = "CSV tablo";
+"convert.docxText" = "Word (yalnızca metin)";
+"convert.error.automation" = "GridDesk'in %@ uygulamasını kullanma izni yok. Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon bölümünden izin ver.";
+"convert.error.container" = "%@ dosyayı kaydetti ama macOS, GridDesk'in onu almasına izin vermedi. Tekrar dönüştür ve macOS diğer uygulamaların verilerini sorunca İzin Ver'i seç.";
+"convert.error.empty" = "Dosya boş.";
+"convert.error.locked" = "Dosya parolayla korunuyor.";
+"convert.error.media" = "Dosya dönüştürülemedi: %@";
+"convert.error.noSound" = "Bu videoda ses yok.";
+"convert.error.noText" = "Bu PDF'te metin yok.";
+"convert.error.office" = "%@ bu dosyayı açamadı ya da kaydedemedi.";
+"convert.error.timeout" = "%@ yanıt vermedi. Pencerelerinden birinde seni bekliyor olabilir, örneğin parola soruyordur.";
+"convert.error.unreadable" = "Dosya bozuk ya da içeriği adıyla uyuşmuyor.";
+"convert.merged" = "Tek PDF'te Birleştir";
+"convert.mergedName" = "Birleşik";
+"convert.nothing.text" = "Resim, PDF, Word, Excel, PowerPoint, metin, video ve ses dosyaları dönüştürülebilir. Birden fazla dosya seçtiysen hepsinin çevrilebileceği ortak bir biçim olmalı.";
+"convert.nothing.title" = "Bu dosyalar dönüştürülemiyor";
+"convert.txt" = "Düz metin";
+
+"ctx.convert" = "Dönüştür";
+
+"network.address" = "Yerel adres";
+"network.apps" = "Ağı kullanan uygulamalar";
+"network.download" = "İndirme";
+"network.menuBar" = "Hızı menü çubuğunda göster";
+"network.noApps" = "Şu anda yok";
+"network.session" = "GridDesk açıldığından beri";
+"network.test" = "Hız testi";
+"network.test.failed" = "Test sunucusuna bağlanılamadı";
+"network.test.hint" = "Yaklaşık 20 saniye sürer";
+"network.test.running" = "Ölçülüyor…";
+"network.upload" = "Yükleme";
+
+"panel.arrangement" = "Düzen";
+"panel.awake" = "Uyanık Tut";
+"panel.awakeTab" = "Uyanık";
+"panel.convert" = "Dosya dönüştür";
+"panel.convert.choose" = "Seç…";
+"panel.convert.detail" = "Ya da dosyaya sağ tıklayıp Dönüştür'ü seç";
+"panel.convert.message" = "Dönüştürülecek dosyaları seç";
+"panel.desktop" = "Masaüstü";
+"panel.icons" = "Simgeler";
+"panel.network" = "Ağ";
+"panel.sound" = "Ses";
+"panel.system" = "Sistem";
+
+"sound.alerts" = "Uyarılar";
+"sound.apps" = "Uygulamalar";
+"sound.default" = "Varsayılan";
+"sound.deviceFor" = "%@ için çıkış";
+"sound.failed" = "%@ uygulamasının sesi değiştirilemedi.";
+"sound.fixed" = "Bu aygıtın sesi aygıtın kendisinden ayarlanır.";
+"sound.input" = "Mikrofon";
+"sound.mute" = "%@ sesini kapat";
+"sound.noApps" = "Ses kullanan uygulama yok";
+"sound.output" = "Çıkış";
+"sound.permission" = "Uygulamaların sesini tek tek değiştirebilmek için macOS, Sistem Sesi Kaydı bölümünde GridDesk'e izin vermeni istiyor. Hiçbir şey kaydedilmez.";
+"sound.permission.open" = "Sistem Ayarlarını Aç";
+"sound.unmute" = "%@ sesini aç";
+
+"status.converting" = "Dönüştürülüyor";
+
+"system.cached" = "Önbellekteki dosyalar";
+"system.compressed" = "Sıkıştırılmış";
+"system.pressure.critical" = "Bellek dolu";
+"system.pressure.high" = "Bellek azalıyor";
+"system.pressure.normal" = "Bellek yeterli";
+"system.swap" = "Kullanılan takas";
+"system.temperature" = "Çip sıcaklığı";
+"system.uptime" = "Çalışma süresi";
+
+"undo.convert" = "Dönüştürme";

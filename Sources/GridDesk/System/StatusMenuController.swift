@@ -1,11 +1,15 @@
 import AppKit
 
-/// The menu-bar icon and its menu. The menu is rebuilt every time it opens so checkmarks reflect `Settings`.
+/// The menu-bar icon: a click opens the panel, a right-click the menu. The menu is rebuilt every time it opens so
+/// checkmarks reflect `Settings`.
 @MainActor
 final class StatusMenuController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
     private weak var actions: GridDeskActions?
+    private let panel: PanelController
+    private var busyText: String?
+    private var speedText: String?
 
     private static let iconSizes: [(key: String, title: String, value: CGFloat)] = [
         ("menu.iconSize.small", "Small", 48),
@@ -23,6 +27,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     init(actions: GridDeskActions) {
         self.actions = actions
+        panel = PanelController(actions: actions)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
@@ -32,15 +37,37 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             button.image = image
             button.setAccessibilityLabel("GridDesk")
             button.toolTip = "GridDesk"
+            button.target = self
+            button.action = #selector(clicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         menu.autoenablesItems = false
         menu.delegate = self
-        statusItem.menu = menu
         rebuildMenu()
+        NetworkMonitor.shared.onMenuBarText = { [weak self] text in
+            self?.speedText = text
+            self?.updateTitle()
+        }
+    }
+
+    @objc private func clicked(_ button: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        guard event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true else { return panel.toggle(under: button) }
+        // The menu may only be attached while it is open, or every click would open it.
+        statusItem.menu = menu
+        button.performClick(nil)
+        statusItem.menu = nil
     }
 
     /// Shows `text` next to the icon while files are being copied; nil hides it.
     func setBusy(_ text: String?) {
+        busyText = text
+        updateTitle()
+    }
+
+    /// A running job is more important than the network speed.
+    private func updateTitle() {
+        let text = busyText ?? speedText
         // Digits of equal width, or the menu bar would jitter while the percentage counts up.
         statusItem.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         statusItem.button?.title = text.map { " " + $0 } ?? ""

@@ -15,6 +15,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     private let store = LayoutStore(url: AppController.demoDirectory.map { $0.appendingPathComponent(".griddesk-layout.json") }
         ?? LayoutStore.defaultURL())
     private var statusMenu: StatusMenuController?
+    private var convertService: ConvertService?
     private var panel: DesktopPanel?
     private var desktopView: DesktopView?
 
@@ -91,7 +92,12 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         Settings.shared.hasCompletedFirstRun = true
 
         createWindow()
+        KeepAwake.shared.recover()
         statusMenu = StatusMenuController(actions: self)
+        // Restores the volume of apps the user has turned down before.
+        _ = AudioMixer.shared
+        convertService = ConvertService { [weak self] urls in ConvertMenu.popUp(for: urls) { self?.convert(urls, to: $0) } }
+        NSApp.servicesProvider = convertService
         watcher.start()
 
         let nc = NotificationCenter.default
@@ -107,6 +113,9 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sessionEndRequested = Date() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.activeSpaceChanged() }
+        }
         stageManagerTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateStageManagerVisibility() }
         }
@@ -115,6 +124,10 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
 
     func applicationWillTerminate(_ notification: Notification) {
         watcher?.stop()
+        if !isDemo {
+            KeepAwake.shared.shutDown()
+            AudioMixer.shared.shutDown()
+        }
         // Restarting Finder in the middle of a log-out can hold the log-out up; Finder reads the setting at the
         // next login anyway. (The request is ignored after a while in case the user cancelled it.)
         let sessionEnding = sessionEndRequested.map { Date().timeIntervalSince($0) < 120 } ?? false
@@ -125,8 +138,8 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !jobs.isEmpty else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = L("alert.busy.title", "GridDesk is still copying files")
-        alert.informativeText = L("alert.busy.text", "If you quit now, files that are being copied will be incomplete.")
+        alert.messageText = L("alert.busy.title", "GridDesk is still working on files")
+        alert.informativeText = L("alert.busy.text", "If you quit now, files that are being copied or converted will be incomplete.")
         alert.addButton(withTitle: L("alert.busy.wait", "Quit When Finished"))
         alert.addButton(withTitle: L("alert.busy.quit", "Quit Now"))
         alert.addButton(withTitle: L("alert.cancel", "Cancel"))
@@ -189,6 +202,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         for (name, cell) in effective.sorted(by: { Cell.columnMajorLess($0.value, $1.value) }) {
             lines.append("\(cell.col),\(cell.row)\t\(view.grid.frame(for: cell))\t\(name)")
         }
+        if !isDemo { lines.append("volume: \(AudioMixer.shared.diagnostics)") }
         try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("debug-layout.txt"), atomically: true, encoding: .utf8)
     }
 
@@ -233,6 +247,24 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         guard let screen = mainScreen, let panel else { return }
         panel.setFrame(screen.frame, display: true)
         relayout()
+    }
+
+    /// Arriving on a desktop without app windows normally activates Finder, the owner of the desktop window. With
+    /// Finder's desktop hidden, macOS activates the next app in line instead and, when that app is full screen,
+    /// slides straight back to its Space. Take Finder's place before that happens.
+    private func activeSpaceChanged() {
+        guard !isDemo, let panel, panel.isVisible, panel.isOnActiveSpace, !NSApp.isActive,
+              NSEvent.pressedMouseButtons == 0, !appWindowsOnScreen() else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Whether a regular app (one with a Dock icon) shows a window on the current Space.
+    private func appWindowsOnScreen() -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let owners = Set(windows.filter { ($0[kCGWindowLayer] as? Int) == 0 && ($0[kCGWindowAlpha] as? Double ?? 1) > 0 }
+            .compactMap { $0[kCGWindowOwnerPID] as? pid_t })
+        return owners.contains { NSRunningApplication(processIdentifier: $0)?.activationPolicy == .regular }
     }
 
     private func settingsChanged() {
@@ -822,6 +854,46 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
             result.attempt(dest) { .created(try FileOps.compress(urls, to: dest, progress: progress)) }
             return result
         }
+    }
+
+    /// Converts files next to where they are. They can be anywhere, not only on the desktop.
+    func convert(_ urls: [URL], to target: ConversionTarget) {
+        var plan: [(sources: [URL], dest: URL)] = [], taken: [URL: Set<String>] = [:]
+        for batch in ConversionPlan.batches(urls, to: target) {
+            let first = batch[0], onDesktop = FileOps.sameFile(first.deletingLastPathComponent(), desktopURL)
+            let folder = onDesktop ? desktopURL : first.deletingLastPathComponent()
+            let asFolder = Converter.makesFolder(first, to: target)
+            let name = ConversionPlan.name(for: batch, to: target, asFolder: asFolder)
+            let dest = FileOps.uniqueURL(for: name, in: folder, isFolder: asFolder, taken: onDesktop ? reservedNames : taken[folder] ?? [])
+            if onDesktop { reserve(dest, at: cell(near: first)) } else { taken[folder, default: []].insert(FileOps.nameKey(dest.lastPathComponent)) }
+            plan.append((batch, dest))
+        }
+        guard !plan.isEmpty else { return }
+        let work = plan
+        let mine = plan.map(\.dest).filter { FileOps.sameLocation($0.deletingLastPathComponent(), desktopURL) }
+        startJob(L("undo.convert", "Convert"), status: L("status.converting", "Converting"), reading: plan.flatMap(\.sources), creating: mine) { progress in
+            var result = FileJobResult()
+            for (sources, dest) in work {
+                result.attempt(sources[0]) {
+                    try Converter.convert(sources, to: target, at: dest, progress: progress)
+                    return .created(dest)
+                }
+            }
+            OfficeApp.quitUnused()
+            return result
+        }
+    }
+
+    func chooseFilesToConvert() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = L("panel.convert.message", "Choose the files to convert")
+        panel.prompt = L("panel.convert.choose", "Choose…")
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        ConvertMenu.popUp(for: urls) { [weak self] in self?.convert(urls, to: $0) }
     }
 
     func setLabel(_ label: Int, for urls: [URL]) {

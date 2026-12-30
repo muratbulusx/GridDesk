@@ -1,0 +1,3 @@
+"NSDesktopFolderUsageDescription" = "GridDesk, masaüstündeki dosya ve klasörleri kendi ızgarasında simge olarak gösterir. Bunun için Masaüstü klasörünü okuması gerekir.";
+"NSAppleEventsUsageDescription" = "GridDesk, Finder'daki simge konumlarını bir kez okur; belgelerini dönüştürmek için Word, Excel ve PowerPoint'i kullanır.";
+"NSAudioCaptureUsageDescription" = "GridDesk, tek bir uygulamanın sesini değiştirmek için o uygulamanın sesini kendisi çalar. Hiçbir şey kaydedilmez.";

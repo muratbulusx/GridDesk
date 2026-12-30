@@ -339,6 +339,14 @@ final class DesktopView: NSView {
         if selection.count == 1 {
             menu.addItem(menuItem(L("ctx.rename", "Rename"), #selector(renameSelection(_:))))
         }
+        if let formats = ConvertMenu.make(for: selectedItems.map(\.url), { [weak self] target in
+            guard let self else { return }
+            controller?.convert(selectedItems.map(\.url), to: target)
+        }) {
+            let convert = NSMenuItem(title: L("ctx.convert", "Convert To"), action: nil, keyEquivalent: "")
+            convert.submenu = formats
+            menu.addItem(convert)
+        }
         menu.addItem(menuItem(L("ctx.compress", "Compress"), #selector(compressSelection(_:))))
         menu.addItem(menuItem(L("ctx.duplicate", "Duplicate"), #selector(duplicateSelection(_:)), "d"))
         menu.addItem(menuItem(L("ctx.makeAlias", "Make Alias"), #selector(makeAliasOfSelection(_:)), "l", [.command, .control]))

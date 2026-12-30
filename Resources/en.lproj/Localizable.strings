@@ -79,8 +79,102 @@
 "error.nameTaken" = "There is already an item with that name.";
 "error.missing" = "The item is no longer there.";
 "error.badName" = "That name can't be used. Names can't start with a dot or contain a colon.";
-"alert.busy.title" = "GridDesk is still copying files";
-"alert.busy.text" = "If you quit now, files that are being copied will be incomplete.";
+"alert.busy.title" = "GridDesk is still working on files";
+"alert.busy.text" = "If you quit now, files that are being copied or converted will be incomplete.";
 "alert.busy.wait" = "Quit When Finished";
 "alert.busy.quit" = "Quit Now";
 "alert.cancel" = "Cancel";
+
+"awake.battery" = "Off, because the battery is down to %d%%.";
+"awake.display" = "Keep the screen on too";
+"awake.failed" = "macOS refused to stay awake.";
+"awake.floor" = "Stop when the battery is at";
+"awake.forever" = "Until switched off";
+"awake.hint" = "Choose how long it should stay awake";
+"awake.hours" = "%d h";
+"awake.left" = "%1$@ left, until %2$@";
+"awake.lid" = "Also with the lid closed";
+"awake.lid.off" = "Applies while Keep Awake is on";
+"awake.lid.on" = "On: the Mac keeps running when you close it. Don't put it in a bag like this.";
+"awake.lid.sleeps" = "Off: the Mac sleeps when you close the lid";
+"awake.lid.preparing" = "Asking macOS…";
+"awake.lidFailed" = "macOS didn't accept the closed-lid setting.";
+"awake.lidStuck" = "The Mac still doesn't sleep with the lid closed. Restart it to put this right.";
+"awake.minutes" = "%d min";
+"awake.off" = "The Mac sleeps as usual";
+"awake.on" = "The Mac stays awake";
+"awake.permission" = "GridDesk needs your permission once to keep the Mac awake with the lid closed.";
+"awake.until" = "Until…";
+"awake.untilStart" = "Stay awake until then";
+
+"convert.csv" = "CSV Table";
+"convert.docxText" = "Word (text only)";
+"convert.error.automation" = "GridDesk isn't allowed to use %@. Allow it in System Settings → Privacy & Security → Automation.";
+"convert.error.container" = "%@ saved the file, but macOS didn't let GridDesk collect it. Convert again and choose Allow when macOS asks about data from other apps.";
+"convert.error.empty" = "The file is empty.";
+"convert.error.locked" = "The file is protected with a password.";
+"convert.error.media" = "The file couldn't be converted: %@";
+"convert.error.noSound" = "This video has no sound.";
+"convert.error.noText" = "There is no text in this PDF.";
+"convert.error.office" = "%@ couldn't open or save this file.";
+"convert.error.timeout" = "%@ didn't answer. It may be waiting for you in one of its windows, for example for a password.";
+"convert.error.unreadable" = "The file is damaged, or its contents don't match its name.";
+"convert.merged" = "Combine into One PDF";
+"convert.mergedName" = "Combined";
+"convert.nothing.text" = "Pictures, PDFs, Word, Excel, PowerPoint and text files, videos and sound files can. When several are selected, they need a format in common.";
+"convert.nothing.title" = "These files can't be converted";
+"convert.txt" = "Plain Text";
+
+"ctx.convert" = "Convert To";
+
+"network.address" = "Local address";
+"network.apps" = "Apps using the network";
+"network.download" = "Download";
+"network.menuBar" = "Show the speed in the menu bar";
+"network.noApps" = "None right now";
+"network.session" = "Since GridDesk started";
+"network.test" = "Speed test";
+"network.test.failed" = "No connection to the test server";
+"network.test.hint" = "Takes about 20 seconds";
+"network.test.running" = "Measuring…";
+"network.upload" = "Upload";
+
+"panel.arrangement" = "Arrangement";
+"panel.awake" = "Keep Awake";
+"panel.awakeTab" = "Awake";
+"panel.convert" = "Convert files";
+"panel.convert.choose" = "Choose…";
+"panel.convert.detail" = "Or right-click a file and choose Convert To";
+"panel.convert.message" = "Choose the files to convert";
+"panel.desktop" = "Desktop";
+"panel.icons" = "Icons";
+"panel.network" = "Network";
+"panel.sound" = "Sound";
+"panel.system" = "System";
+
+"sound.alerts" = "Alerts";
+"sound.apps" = "Apps";
+"sound.default" = "Default";
+"sound.deviceFor" = "Output for %@";
+"sound.failed" = "The volume of %@ couldn't be changed.";
+"sound.fixed" = "The volume of this device is set on the device itself.";
+"sound.input" = "Microphone";
+"sound.mute" = "Mute %@";
+"sound.noApps" = "No app is using sound";
+"sound.output" = "Output";
+"sound.permission" = "To change the volume of single apps, macOS wants you to allow GridDesk under System Audio Recording. Nothing is recorded.";
+"sound.permission.open" = "Open System Settings";
+"sound.unmute" = "Unmute %@";
+
+"status.converting" = "Converting";
+
+"system.cached" = "Cached files";
+"system.compressed" = "Compressed";
+"system.pressure.critical" = "Memory is full";
+"system.pressure.high" = "Memory is getting tight";
+"system.pressure.normal" = "Enough memory";
+"system.swap" = "Swap used";
+"system.temperature" = "Chip temperature";
+"system.uptime" = "Running for";
+
+"undo.convert" = "Convert";

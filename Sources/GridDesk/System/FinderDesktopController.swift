@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 
 /// Hides / restores Finder's own desktop icons (`com.apple.finder CreateDesktop`) and reads their positions.
 enum FinderDesktopController {
@@ -82,29 +81,12 @@ enum FinderDesktopController {
 
     // MARK: - Watchdog
 
-    /// Spawns a detached shell (own session via `POSIX_SPAWN_SETSID`, so it is not killed with our process group by
-    /// launchd) that waits for this process to disappear — including `kill -9` and crashes — and then restores
+    /// Starts a `Watchdog` that waits for this process to disappear — including `kill -9` and crashes — and then restores
     /// Finder's desktop icons if `CreateDesktop` is still false. Runs at most once per app run.
-    /// It waits on a pipe whose other end we hold open: the kernel closes it when we die, however that happens,
-    /// so the watchdog sleeps the whole time instead of checking every few seconds.
     static func startWatchdog() {
         watchdogLock.lock()
         defer { watchdogLock.unlock() }
         guard !watchdogStarted else { return }
-
-        var pipeEnds: [Int32] = [-1, -1]
-        guard pipe(&pipeEnds) == 0 else {
-            NSLog("GridDesk: failed to create the watchdog pipe: %s", strerror(errno))
-            return
-        }
-        let (readEnd, writeEnd) = (pipeEnds[0], pipeEnds[1])
-        // No child process may inherit our end, or it would keep the watchdog waiting after we are gone.
-        _ = fcntl(readEnd, F_SETFD, FD_CLOEXEC)
-        _ = fcntl(writeEnd, F_SETFD, FD_CLOEXEC)
-        defer {
-            close(readEnd)
-            if !watchdogStarted { close(writeEnd) } // otherwise open until this process ends
-        }
 
         let processName = shellQuote(ProcessInfo.processInfo.processName)
         // If another GridDesk instance is running by the time we die (quick relaunch), it owns the desktop and
@@ -123,44 +105,7 @@ enum FinderDesktopController {
         exit 0
         """
 
-        var attributes: posix_spawnattr_t?
-        guard posix_spawnattr_init(&attributes) == 0 else {
-            NSLog("GridDesk: posix_spawnattr_init failed")
-            return
-        }
-        defer { posix_spawnattr_destroy(&attributes) }
-        // New session (detached from our process group / launchd job) and close every inherited descriptor
-        // except the ones set up below.
-        let flags = Int32(POSIX_SPAWN_SETSID) | Int32(POSIX_SPAWN_CLOEXEC_DEFAULT)
-        posix_spawnattr_setflags(&attributes, Int16(flags))
-
-        var fileActions: posix_spawn_file_actions_t?
-        guard posix_spawn_file_actions_init(&fileActions) == 0 else {
-            NSLog("GridDesk: posix_spawn_file_actions_init failed")
-            return
-        }
-        defer { posix_spawn_file_actions_destroy(&fileActions) }
-        posix_spawn_file_actions_adddup2(&fileActions, readEnd, 0)
-        posix_spawn_file_actions_addopen(&fileActions, 1, "/dev/null", O_WRONLY, 0)
-        posix_spawn_file_actions_addopen(&fileActions, 2, "/dev/null", O_WRONLY, 0)
-
-        let arguments = ["/bin/sh", "-c", script]
-        var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
-        argv.append(nil)
-        defer { argv.forEach { free($0) } }
-        let environment = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin", "HOME=\(NSHomeDirectory())"]
-        var envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup($0) }
-        envp.append(nil)
-        defer { envp.forEach { free($0) } }
-
-        var childPID: pid_t = 0
-        let status = posix_spawn(&childPID, "/bin/sh", &fileActions, &attributes, argv, envp)
-        if status == 0 {
-            watchdogStarted = true
-            NSLog("GridDesk: Finder watchdog started (pid %d)", childPID)
-        } else {
-            NSLog("GridDesk: failed to start Finder watchdog: %s", strerror(status))
-        }
+        watchdogStarted = Watchdog.spawn(script) != nil // the handle stays open until this process ends
     }
 
     private static func shellQuote(_ string: String) -> String {

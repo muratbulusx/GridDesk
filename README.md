@@ -54,6 +54,9 @@ GridDesk keeps the desktop folder exactly as it is and only changes how it is sh
 - **Careful with your files:** copying never overwrites anything, a failed copy leaves no half-written file behind, and you are told when something goes wrong.
 - **Progress in the menu bar:** long copies and Compress show a percentage next to the GridDesk icon.
 - **Drag in and out:** drop files, browser pictures or mail attachments from other apps onto the desktop, or drag desktop icons into other apps and Finder windows.
+- **Convert To:** right-click a file and turn it into another format that makes sense for it: Word, Excel and PowerPoint to PDF, pictures to JPEG, PNG, HEIC or WebP, several pictures or PDFs into one PDF, videos to MP4, GIF or MP3. Everything happens on your Mac. In Finder windows it is under Services → Convert with GridDesk.
+- **Keep Awake:** for a set time, until a time of day or until you switch it off; with the lid closed too, if you like. It stops by itself when the battery runs low.
+- **System, network and sound in one panel:** processor, graphics and memory load with the apps behind it, download and upload speed, and a volume slider for every app.
 - **Settings in the menu bar:** icon size, spacing, label lines, text size, item info, sorting and launch at login.
 - **Safe by design:** Finder's icons come back when you quit GridDesk, and a watchdog restores them if GridDesk crashes.
 - English and Turkish interface.
@@ -119,7 +122,7 @@ GridDesk behaves like the desktop you already know:
 
 ### Menu bar settings
 
-Click the GridDesk icon in the menu bar for:
+Click the GridDesk icon in the menu bar to open the panel. Right-click it for the menu:
 
 - **Arrange By:** Name, Kind, Date or Size
 - **Auto Arrange:** keep icons sorted automatically
@@ -156,11 +159,13 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Desktop widgets** may be covered by icons, and clicks on the empty desktop go to GridDesk rather than to widgets underneath.
 - **Stage Manager / "Click wallpaper to reveal desktop":** clicks on the wallpaper are handled by GridDesk, not Finder, so this macOS feature may behave differently while GridDesk is running.
 - **Finder-only desktop features** such as Stacks, Quick Actions and the Services submenu are not available.
+- **PDF to Word** keeps the text, not the layout or pictures.
+- **Office files** need Microsoft Word, Excel or PowerPoint, WebP pictures need `cwebp`, and MP3, GIF and unusual video formats need `ffmpeg` (`brew install webp ffmpeg`). Formats that aren't possible on your Mac don't appear.
 - GridDesk isn't notarized yet, so the first launch needs the steps described in [Install](#install).
 
 ### Privacy
 
-GridDesk makes **no network connections** and has **no analytics or telemetry**. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
+GridDesk has **no analytics or telemetry** and connects to nothing by itself. Only the speed test, when you start it, talks to Apple's servers (macOS's own `networkQuality`). Changing an app's volume needs the permission System Audio Recording, because GridDesk then plays that app's sound itself; nothing is recorded. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
 
 ### Uninstall
 
@@ -205,6 +210,9 @@ GridDesk masaüstü klasörüne dokunmaz, yalnızca nasıl gösterildiğini değ
 - **Dosyalarınıza dikkat eder:** kopyalama hiçbir dosyanın üzerine yazmaz, yarıda kalan kopya çöp bırakmaz ve bir sorun olursa size söylenir.
 - **Menü çubuğunda yüzde:** uzun kopyalamalar ve Sıkıştır, GridDesk simgesinin yanında yüzdeyi gösterir.
 - **İçeri ve dışarı sürükleme:** başka uygulamalardan masaüstüne dosya, tarayıcıdan resim veya e-posta eki bırakın ya da masaüstü simgelerini başka uygulamalara ve Finder pencerelerine sürükleyin.
+- **Dönüştür:** bir dosyaya sağ tıklayıp ona uygun başka bir biçime çevirin: Word, Excel ve PowerPoint'ten PDF'e, resimden JPEG, PNG, HEIC veya WebP'ye, birden çok resim ya da PDF'ten tek PDF'e, videodan MP4, GIF veya MP3'e. Her şey Mac'inizde yapılır. Finder pencerelerinde Servisler → GridDesk ile Dönüştür altındadır.
+- **Uyanık Tut:** belirli bir süre, belirli bir saate kadar ya da siz kapatana kadar; isterseniz kapak kapalıyken de. Pil azalınca kendiliğinden kapanır.
+- **Sistem, ağ ve ses tek panelde:** işlemci, grafik ve bellek yükü ile buna yol açan uygulamalar, indirme ve yükleme hızı ve her uygulama için ayrı ses ayarı.
 - **Menü çubuğunda ayarlar:** simge boyutu, aralık, etiket satırları, yazı boyutu, öğe bilgisi, sıralama ve girişte başlatma.
 - **Güvenli tasarım:** GridDesk'ten çıktığınızda Finder simgeleri geri gelir; GridDesk çökerse bir bekçi (watchdog) süreci onları geri yükler.
 - İngilizce ve Türkçe arayüz.
@@ -270,7 +278,7 @@ GridDesk alıştığınız masaüstü gibi davranır:
 
 ### Menü çubuğu ayarları
 
-Menü çubuğundaki GridDesk simgesine tıklayın:
+Menü çubuğundaki GridDesk simgesine tıklayınca panel açılır. Sağ tıklayınca menü açılır:
 
 - **Sırala:** Ad, Tür, Tarih veya Boyut
 - **Otomatik Düzenle:** simgeleri her zaman sıralı tutar
@@ -307,11 +315,13 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Masaüstü widget'ları** simgelerin altında kalabilir; boş masaüstüne yapılan tıklamalar alttaki widget'lara değil GridDesk'e gider.
 - **Sahne Yöneticisi / "Masaüstünü göstermek için duvar kâğıdını tıkla":** duvar kâğıdına yapılan tıklamaları Finder değil GridDesk karşılar, bu yüzden bu macOS özelliği GridDesk çalışırken farklı davranabilir.
 - Yığınlar (Stacks) gibi **yalnızca Finder'a özgü masaüstü özellikleri** kullanılamaz.
+- **PDF'ten Word'e** çeviri metni korur, sayfa düzenini ve resimleri korumaz.
+- **Office dosyaları** için Microsoft Word, Excel veya PowerPoint; WebP resimleri için `cwebp`; MP3, GIF ve sıra dışı video biçimleri için `ffmpeg` gerekir (`brew install webp ffmpeg`). Mac'inizde yapılamayan biçimler menüde görünmez.
 - GridDesk henüz noter onaylı değildir; ilk açılış için [Kurulum](#kurulum) bölümündeki adımları izleyin.
 
 ### Gizlilik
 
-GridDesk **hiçbir ağ bağlantısı kurmaz** ve **hiçbir analiz veya telemetri** içermez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
+GridDesk **hiçbir analiz veya telemetri** içermez ve kendiliğinden hiçbir yere bağlanmaz. Yalnızca siz başlattığınızda hız testi Apple'ın sunucularıyla konuşur (macOS'un kendi `networkQuality` aracı). Bir uygulamanın sesini değiştirmek Sistem Sesi Kaydı iznini gerektirir, çünkü o uygulamanın sesini GridDesk çalar; hiçbir şey kaydedilmez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
 
 ### Kaldırma
 
