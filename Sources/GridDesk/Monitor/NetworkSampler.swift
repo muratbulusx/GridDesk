@@ -55,14 +55,21 @@ enum NetworkSampler {
     /// Apps using the network right now with bytes per second. Takes about a second.
     static func topApps(_ limit: Int) -> [(path: String, received: Double, sent: Double)] {
         guard let csv = Sampler.output("/usr/bin/nettop", ["-P", "-x", "-L", "2", "-s", "1", "-d", "-J", "bytes_in,bytes_out"]) else { return [] }
-        var received: [String: Double] = [:], sent: [String: Double] = [:]
+        // In small steps: older compilers give up on one long expression.
+        typealias App = (path: String, received: Double, sent: Double)
+        var apps: [String: App] = [:]
         for (pid, bytes) in Meters.nettopDeltas(csv) where bytes.received + bytes.sent > 0 {
             guard let program = Sampler.path(of: pid) else { continue }
-            let app = Meters.appPath(ofExecutable: program) ?? program
-            received[app, default: 0] += bytes.received
-            sent[app, default: 0] += bytes.sent
+            let path = Meters.appPath(ofExecutable: program) ?? program
+            var app: App = apps[path] ?? (path, 0, 0)
+            app.received += bytes.received
+            app.sent += bytes.sent
+            apps[path] = app
         }
-        return received.keys.map { ($0, received[$0] ?? 0, sent[$0] ?? 0) }.sorted { $0.1 + $0.2 > $1.1 + $1.2 }.prefix(limit)
-            .map { (path: $0.0, received: $0.1, sent: $0.2) }
+        let sorted: [App] = apps.values.sorted { (a: App, b: App) -> Bool in
+            let first: Double = a.received + a.sent, second: Double = b.received + b.sent
+            return first > second
+        }
+        return Array(sorted.prefix(limit))
     }
 }

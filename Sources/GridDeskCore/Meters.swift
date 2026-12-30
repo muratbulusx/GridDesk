@@ -78,8 +78,17 @@ public enum Meters {
     /// Adds up the values of one app's processes, biggest first.
     public static func ranked(_ loads: [(path: String, value: Double)], limit: Int) -> [(path: String, value: Double)] {
         var sums: [String: Double] = [:]
-        for load in loads where load.value > 0 { sums[appPath(ofExecutable: load.path) ?? load.path, default: 0] += load.value }
-        return sums.map { (path: $0.key, value: $0.value) }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.path < $1.path }.prefix(limit).map { $0 }
+        for load in loads where load.value > 0 {
+            let app = appPath(ofExecutable: load.path) ?? load.path
+            sums[app, default: 0] += load.value
+        }
+        // In small steps: older compilers give up on one long expression.
+        let apps: [(path: String, value: Double)] = sums.map { (path: $0.key, value: $0.value) }
+        let sorted = apps.sorted { (a: (path: String, value: Double), b: (path: String, value: Double)) -> Bool in
+            if a.value != b.value { return a.value > b.value }
+            return a.path < b.path
+        }
+        return Array(sorted.prefix(limit))
     }
 
     /// The last block of `nettop -L 2 -d` (the first holds totals since the start): process id → bytes in and out.

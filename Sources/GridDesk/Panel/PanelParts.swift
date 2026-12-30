@@ -86,8 +86,10 @@ struct Sparkline: View {
                 let values = line.history.values
                 guard values.count > 1 else { continue }
                 let step = size.width / CGFloat(line.history.capacity - 1)
-                let points = values.enumerated().map { i, value in
-                    CGPoint(x: size.width - CGFloat(values.count - 1 - i) * step, y: size.height - 1 - (size.height - 2) * min(1, max(0, value / max(top, .leastNonzeroMagnitude))))
+                let points: [CGPoint] = values.enumerated().map { (i: Int, value: Double) -> CGPoint in
+                    let age = CGFloat(values.count - 1 - i)
+                    let share: Double = top > 0 ? min(1, max(0, value / top)) : 0
+                    return CGPoint(x: size.width - age * step, y: size.height - 1 - (size.height - 2) * CGFloat(share))
                 }
                 var path = Path()
                 path.addLines(points)
