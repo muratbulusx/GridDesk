@@ -149,8 +149,37 @@
 "panel.desktop" = "Masaüstü";
 "panel.icons" = "Simgeler";
 "panel.network" = "Ağ";
+"panel.security" = "Güvenlik";
 "panel.sound" = "Ses";
 "panel.system" = "Sistem";
+
+"security.allOn" = "Bütün korumalar açık";
+"security.ask.firewallOff" = "GridDesk güvenlik duvarını kapatmak istiyor.";
+"security.ask.firewallOn" = "GridDesk güvenlik duvarını açmak istiyor.";
+"security.ask.sharingOff" = "GridDesk Ekran Paylaşımı'nı kapatmak istiyor.";
+"security.ask.stealthOff" = "GridDesk gizli modu kapatmak istiyor.";
+"security.ask.stealthOn" = "GridDesk gizli modu açmak istiyor.";
+"security.checking" = "Bakılıyor…";
+"security.diskEncryption" = "Disk şifreleme (FileVault)";
+"security.failed" = "macOS değişikliği kabul etmedi. Sistem Ayarları'ndan dene.";
+"security.firewall" = "Güvenlik duvarı";
+"security.firewall.detail" = "Ağdan gelen bağlantıları denetler";
+"security.gatekeeper" = "Uygulama denetimi (Gatekeeper)";
+"security.integrity" = "Sistem koruması (SIP)";
+"security.malware" = "Virüs koruması (XProtect)";
+"security.malware.date" = "%@ güncellendi";
+"security.off" = "Kapalı";
+"security.on" = "Açık";
+"security.open" = "Ayarlar";
+"security.others" = "Bunları yalnızca macOS değiştirebilir";
+"security.password" = "Burada bir şeyi değiştirince macOS şifreni sorar.";
+"security.sharing" = "Ekran Paylaşımı";
+"security.sharing.off" = "Açmak için macOS'in Paylaşma sayfası açılır";
+"security.sharing.on" = "Ağda adını ve şifreni bilen biri bağlanabilir";
+"security.someOff" = "Kapalı: %@";
+"security.stealth" = "Gizli mod";
+"security.stealth.detail" = "Mac, onu yoklayan yabancılara cevap vermez";
+"security.unknown" = "Bilinmiyor";
 
 "sound.alerts" = "Uyarılar";
 "sound.apps" = "Uygulamalar";

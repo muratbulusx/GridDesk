@@ -6,7 +6,7 @@
 
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
-<p align="center">A Windows-style desktop for macOS: icons start at the top left, snap to a real grid and stay where you put them.<br>Plus a panel to convert files, keep the Mac awake, and watch the system, network and sound.</p>
+<p align="center">A Windows-style desktop for macOS: icons start at the top left, snap to a real grid and stay where you put them.<br>Plus a panel to convert files, keep the Mac awake, watch the system, network and sound, and switch the firewall.</p>
 
 <p align="center">
   <a href="https://github.com/muratbulusx/GridDesk/actions/workflows/ci.yml"><img src="https://github.com/muratbulusx/GridDesk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -67,7 +67,7 @@ In Finder windows it is under **Services → Convert with GridDesk**, and in Ter
 
 ## Everything else in one panel
 
-Click the menu bar icon. The pictures show the real app and real measurements, with a folder of sample files. In them, only apps that come with macOS are listed.
+Click the menu bar icon. The pictures show the real app and real measurements, with a folder of sample files. In them, only apps that come with macOS are listed, and the Security picture shows sample settings.
 
 <table>
 <tr>
@@ -92,6 +92,10 @@ Click the menu bar icon. The pictures show the real app and real measurements, w
 <td align="center" valign="top" width="33%">
 <img src="docs/en/panel-desktop.webp" width="270" alt="Desktop">
 <br><b>Desktop</b><br>Icon size, spacing, labels, sorting
+</td>
+<td align="center" valign="top" width="33%">
+<img src="docs/en/panel-security.webp" width="270" alt="Security">
+<br><b>Security</b><br>Firewall, stealth mode and Screen Sharing, and whether macOS's other protections are on
 </td>
 </tr>
 </table>
@@ -195,13 +199,14 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Desktop widgets** may be covered by icons, and clicks on the empty desktop go to GridDesk rather than to widgets underneath.
 - **Stage Manager / "Click wallpaper to reveal desktop":** clicks on the wallpaper are handled by GridDesk, not Finder, so this macOS feature may behave differently while GridDesk is running.
 - **Finder-only desktop features** such as Stacks, Quick Actions and the Services submenu are not available.
+- **Screen Sharing** can be switched off from the panel; to switch it on, GridDesk opens the page in System Settings. Gatekeeper, FileVault and SIP are only shown, because macOS doesn't let apps change them.
 - **PDF to Word** keeps the text, not the layout or pictures.
 - **Office files** need Microsoft Word, Excel or PowerPoint, WebP pictures need `cwebp`, and MP3, GIF and unusual video formats need `ffmpeg` (`brew install webp ffmpeg`). Formats that aren't possible on your Mac don't appear.
 - GridDesk isn't notarized yet, so the first launch needs the steps described in [Install](#install).
 
 ## Privacy
 
-GridDesk has **no analytics or telemetry** and connects to nothing by itself. Only the speed test, when you start it, talks to Apple's servers (macOS's own `networkQuality`). Changing an app's volume needs the permission System Audio Recording, because GridDesk then plays that app's sound itself; nothing is recorded. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
+GridDesk has **no analytics or telemetry** and connects to nothing by itself. Only the speed test, when you start it, talks to Apple's servers (macOS's own `networkQuality`). Changing an app's volume needs the permission System Audio Recording, because GridDesk then plays that app's sound itself; nothing is recorded. When you switch something in the Security tab, macOS asks for your password in its own window; GridDesk never sees it. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
 
 ## Uninstall
 

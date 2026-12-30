@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum PanelTab: String, CaseIterable, Identifiable {
-    case desktop, awake, system, network, sound
+    case desktop, awake, system, network, sound, security
     var id: String { rawValue }
 
     var title: String {
@@ -12,6 +12,7 @@ enum PanelTab: String, CaseIterable, Identifiable {
         case .system: return L("panel.system", "System")
         case .network: return L("panel.network", "Network")
         case .sound: return L("panel.sound", "Sound")
+        case .security: return L("panel.security", "Security")
         }
     }
 
@@ -22,6 +23,7 @@ enum PanelTab: String, CaseIterable, Identifiable {
         case .system: return "cpu"
         case .network: return "network"
         case .sound: return "speaker.wave.2.fill"
+        case .security: return "lock.shield.fill"
         }
     }
 }
@@ -41,6 +43,7 @@ struct PanelView: View {
                 case .system: SystemSection()
                 case .network: NetworkSection()
                 case .sound: SoundSection()
+                case .security: SecuritySection()
                 }
             }
             HStack {

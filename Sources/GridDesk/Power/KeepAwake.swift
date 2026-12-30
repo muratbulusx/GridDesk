@@ -260,7 +260,6 @@ enum LidSleep {
         let shell = "f=$(/usr/bin/mktemp) && echo '\(rule)' > $f && /usr/sbin/visudo -cqf $f && /usr/bin/install -d -m 0755 -o root -g wheel /etc/sudoers.d"
             + " && /usr/bin/install -m 0440 -o root -g wheel $f /etc/sudoers.d/griddesk-lid; r=$?; /bin/rm -f $f; exit $r"
         let prompt = L("awake.permission", "GridDesk needs your permission once to keep the Mac awake with the lid closed.")
-        let script = "on run argv\ndo shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges\nend run"
-        return (try? Tool.run("/usr/bin/osascript", ["-e", script, shell, prompt]))?.status == 0
+        return Administrator.run(shell, prompt: prompt) == .done
     }
 }

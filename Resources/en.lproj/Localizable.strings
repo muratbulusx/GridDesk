@@ -149,8 +149,37 @@
 "panel.desktop" = "Desktop";
 "panel.icons" = "Icons";
 "panel.network" = "Network";
+"panel.security" = "Security";
 "panel.sound" = "Sound";
 "panel.system" = "System";
+
+"security.allOn" = "All protections are on";
+"security.ask.firewallOff" = "GridDesk wants to turn the firewall off.";
+"security.ask.firewallOn" = "GridDesk wants to turn the firewall on.";
+"security.ask.sharingOff" = "GridDesk wants to turn Screen Sharing off.";
+"security.ask.stealthOff" = "GridDesk wants to turn stealth mode off.";
+"security.ask.stealthOn" = "GridDesk wants to turn stealth mode on.";
+"security.checking" = "Checking…";
+"security.diskEncryption" = "Disk encryption (FileVault)";
+"security.failed" = "macOS didn't accept the change. Try it in System Settings.";
+"security.firewall" = "Firewall";
+"security.firewall.detail" = "Checks connections that come in from the network";
+"security.gatekeeper" = "App check (Gatekeeper)";
+"security.integrity" = "System protection (SIP)";
+"security.malware" = "Malware protection (XProtect)";
+"security.malware.date" = "Updated %@";
+"security.off" = "Off";
+"security.on" = "On";
+"security.open" = "Settings";
+"security.others" = "Only macOS can change these";
+"security.password" = "macOS asks for your password when you change something here.";
+"security.sharing" = "Screen Sharing";
+"security.sharing.off" = "To turn it on, GridDesk opens macOS's Sharing page";
+"security.sharing.on" = "Anyone on the network who knows your name and password can connect";
+"security.someOff" = "Off: %@";
+"security.stealth" = "Stealth mode";
+"security.stealth.detail" = "The Mac doesn't answer strangers who probe it";
+"security.unknown" = "Unknown";
 
 "sound.alerts" = "Alerts";
 "sound.apps" = "Apps";

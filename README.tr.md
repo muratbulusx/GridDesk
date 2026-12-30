@@ -6,7 +6,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
-<p align="center">macOS için Windows tarzı masaüstü: simgeler sol üstten başlar, gerçek bir ızgaraya oturur ve bıraktığınız yerde kalır.<br>Ayrıca dosya dönüştürme, Mac'i uyanık tutma, sistem, ağ ve ses için tek panel.</p>
+<p align="center">macOS için Windows tarzı masaüstü: simgeler sol üstten başlar, gerçek bir ızgaraya oturur ve bıraktığınız yerde kalır.<br>Ayrıca dosya dönüştürme, Mac'i uyanık tutma, sistem, ağ, ses ve güvenlik duvarı için tek panel.</p>
 
 <p align="center">
   <a href="https://github.com/muratbulusx/GridDesk/actions/workflows/ci.yml"><img src="https://github.com/muratbulusx/GridDesk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -67,7 +67,7 @@ Finder pencerelerinde **Servisler → GridDesk ile Dönüştür** altındadır, 
 
 ## Geri kalan her şey tek panelde
 
-Menü çubuğundaki simgeye tıklayın. Görüntüler gerçek uygulamadan ve gerçek ölçümlerden, örnek dosyalarla alındı. İçlerinde yalnızca macOS ile gelen uygulamalar listelenir.
+Menü çubuğundaki simgeye tıklayın. Görüntüler gerçek uygulamadan ve gerçek ölçümlerden, örnek dosyalarla alındı. İçlerinde yalnızca macOS ile gelen uygulamalar listelenir, Güvenlik görüntüsünde de örnek ayarlar vardır.
 
 <table>
 <tr>
@@ -92,6 +92,10 @@ Menü çubuğundaki simgeye tıklayın. Görüntüler gerçek uygulamadan ve ger
 <td align="center" valign="top" width="33%">
 <img src="docs/tr/panel-desktop.webp" width="270" alt="Masaüstü">
 <br><b>Masaüstü</b><br>Simge boyutu, aralık, etiketler, sıralama
+</td>
+<td align="center" valign="top" width="33%">
+<img src="docs/tr/panel-security.webp" width="270" alt="Güvenlik">
+<br><b>Güvenlik</b><br>Güvenlik duvarı, gizli mod ve Ekran Paylaşımı, ayrıca macOS'in diğer korumalarının açık olup olmadığı
 </td>
 </tr>
 </table>
@@ -195,13 +199,14 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Masaüstü widget'ları** simgelerin altında kalabilir; boş masaüstüne yapılan tıklamalar alttaki widget'lara değil GridDesk'e gider.
 - **Sahne Yöneticisi / "Masaüstünü göstermek için duvar kâğıdını tıkla":** duvar kâğıdına yapılan tıklamaları Finder değil GridDesk karşılar, bu yüzden bu macOS özelliği GridDesk çalışırken farklı davranabilir.
 - Yığınlar (Stacks) gibi **yalnızca Finder'a özgü masaüstü özellikleri** kullanılamaz.
+- **Ekran Paylaşımı** panelden kapatılabilir; açmak için GridDesk, Sistem Ayarları'ndaki sayfayı açar. Gatekeeper, FileVault ve SIP yalnızca gösterilir, çünkü macOS uygulamaların bunları değiştirmesine izin vermez.
 - **PDF'ten Word'e** çeviri metni korur, sayfa düzenini ve resimleri korumaz.
 - **Office dosyaları** için Microsoft Word, Excel veya PowerPoint; WebP resimleri için `cwebp`; MP3, GIF ve sıra dışı video biçimleri için `ffmpeg` gerekir (`brew install webp ffmpeg`). Mac'inizde yapılamayan biçimler menüde görünmez.
 - GridDesk henüz noter onaylı değildir; ilk açılış için [Kurulum](#kurulum) bölümündeki adımları izleyin.
 
 ## Gizlilik
 
-GridDesk **hiçbir analiz veya telemetri** içermez ve kendiliğinden hiçbir yere bağlanmaz. Yalnızca siz başlattığınızda hız testi Apple'ın sunucularıyla konuşur (macOS'un kendi `networkQuality` aracı). Bir uygulamanın sesini değiştirmek Sistem Sesi Kaydı iznini gerektirir, çünkü o uygulamanın sesini GridDesk çalar; hiçbir şey kaydedilmez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
+GridDesk **hiçbir analiz veya telemetri** içermez ve kendiliğinden hiçbir yere bağlanmaz. Yalnızca siz başlattığınızda hız testi Apple'ın sunucularıyla konuşur (macOS'un kendi `networkQuality` aracı). Bir uygulamanın sesini değiştirmek Sistem Sesi Kaydı iznini gerektirir, çünkü o uygulamanın sesini GridDesk çalar; hiçbir şey kaydedilmez. Güvenlik sekmesinde bir şeyi değiştirdiğinizde macOS şifrenizi kendi penceresinde sorar, GridDesk şifreyi görmez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
 
 ## Kaldırma
 

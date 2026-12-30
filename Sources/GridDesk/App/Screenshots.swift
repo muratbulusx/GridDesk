@@ -33,6 +33,7 @@ enum Screenshots {
         // Also when an app is full screen.
         for window in [backdrop!, desktop!] { window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary] }
         lookActive()
+        MacSecurity.shared.showSample()
         setlinebuf(stdout)
 
         // Graphs need something to show: real measurements for two minutes and a real speed test.
