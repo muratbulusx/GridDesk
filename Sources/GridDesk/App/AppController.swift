@@ -103,6 +103,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         statusMenu = StatusMenuController(actions: self)
         // Restores the volume of apps the user has turned down before.
         _ = AudioMixer.shared
+        _ = MouseWheel.shared
         convertService = ConvertService { [weak self] urls in ConvertMenu.popUp(for: urls) { self?.convert(urls, to: $0) } }
         NSApp.servicesProvider = convertService
         watcher.start()
@@ -209,7 +210,7 @@ final class AppController: NSObject, NSApplicationDelegate, GridDeskActions {
         for (name, cell) in effective.sorted(by: { Cell.columnMajorLess($0.value, $1.value) }) {
             lines.append("\(cell.col),\(cell.row)\t\(view.grid.frame(for: cell))\t\(name)")
         }
-        if !isDemo { lines.append("volume: \(AudioMixer.shared.diagnostics)") }
+        if !isDemo { lines += ["volume: \(AudioMixer.shared.diagnostics)", "wheel: \(MouseWheel.shared.diagnostics)"] }
         try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("debug-layout.txt"), atomically: true, encoding: .utf8)
     }
 

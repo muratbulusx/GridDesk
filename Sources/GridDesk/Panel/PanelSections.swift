@@ -27,6 +27,7 @@ struct DesktopSection: View {
     let close: () -> Void
     @State private var options = DesktopOptions()
     @State private var opensAtLogin = LoginItem.isEnabled
+    @Bindable private var wheel = MouseWheel.shared
 
     var body: some View {
         VStack(spacing: 10) {
@@ -51,6 +52,14 @@ struct DesktopSection: View {
                     .fixedSize()
                     Button(L("menu.cleanUp", "Clean Up")) { actions?.cleanUp() }
                     Spacer()
+                }
+            }
+            Card {
+                SwitchRow(title: L("wheel.windows", "Mouse wheel like in Windows"), detail: wheel.isNaturalScrollingOn
+                    ? L("wheel.windows.detail", "Turns the other way; the trackpad stays as it is")
+                    : L("wheel.windows.already", "It already is: natural scrolling is off in macOS"), isOn: $wheel.scrollsLikeWindows)
+                if wheel.needsPermission {
+                    NoticeRow(text: wheel.permissionHint, button: L("sound.permission.open", "Open System Settings")) { wheel.openSettings() }
                 }
             }
             Card {

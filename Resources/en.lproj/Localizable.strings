@@ -207,3 +207,9 @@
 "system.uptime" = "Running for";
 
 "undo.convert" = "Convert";
+
+"wheel.permission" = "To turn the wheel around, macOS wants you to allow GridDesk under Accessibility.";
+"wheel.permission.override" = "macOS wants a permission for this. In System Settings, click + below the list, add GridDesk and choose Override System Protections; Choose Apps isn't enough. GridDesk only receives scrolling with it.";
+"wheel.windows" = "Mouse wheel like in Windows";
+"wheel.windows.already" = "It already is: natural scrolling is off in macOS";
+"wheel.windows.detail" = "Turns the other way; the trackpad stays as it is";

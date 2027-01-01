@@ -207,3 +207,9 @@
 "system.uptime" = "Çalışma süresi";
 
 "undo.convert" = "Dönüştürme";
+
+"wheel.permission" = "Tekerleğin yönünü çevirebilmek için macOS, Erişilebilirlik bölümünde GridDesk'e izin vermeni istiyor.";
+"wheel.permission.override" = "macOS bunun için izin istiyor. Sistem Ayarları'nda listenin altındaki + ile GridDesk'i ekle ve Sistem Korumalarını Geçersiz Kıl'ı seç; Uygulama Seç yetmez. GridDesk bu izinle yalnızca kaydırmayı alır.";
+"wheel.windows" = "Fare tekerleği Windows gibi dönsün";
+"wheel.windows.already" = "Zaten öyle: macOS'te doğal kaydırma kapalı";
+"wheel.windows.detail" = "Ters yönü düzeltir, trackpad aynı kalır";

@@ -91,7 +91,7 @@ Click the menu bar icon. The pictures show the real app and real measurements, w
 </td>
 <td align="center" valign="top" width="33%">
 <img src="docs/en/panel-desktop.webp" width="270" alt="Desktop">
-<br><b>Desktop</b><br>Icon size, spacing, labels, sorting
+<br><b>Desktop</b><br>Icon size, spacing, labels, sorting, and a mouse wheel that turns like in Windows
 </td>
 <td align="center" valign="top" width="33%">
 <img src="docs/en/panel-security.webp" width="270" alt="Security">
@@ -200,13 +200,14 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Stage Manager / "Click wallpaper to reveal desktop":** clicks on the wallpaper are handled by GridDesk, not Finder, so this macOS feature may behave differently while GridDesk is running.
 - **Finder-only desktop features** such as Stacks, Quick Actions and the Services submenu are not available.
 - **Screen Sharing** can be switched off from the panel; to switch it on, GridDesk opens the page in System Settings. Gatekeeper, FileVault and SIP are only shown, because macOS doesn't let apps change them.
+- **Mouse wheel like in Windows** works for mice with a real wheel. macOS treats the surface of a Magic Mouse like a trackpad, so it stays as it is. Since macOS 27.3, choose Override System Protections for GridDesk; with Choose Apps no scrolling arrives. If macOS stops accepting the permission after an update, remove GridDesk from that list and add it again.
 - **PDF to Word** keeps the text, not the layout or pictures.
 - **Office files** need Microsoft Word, Excel or PowerPoint, WebP pictures need `cwebp`, and MP3, GIF and unusual video formats need `ffmpeg` (`brew install webp ffmpeg`). Formats that aren't possible on your Mac don't appear.
 - GridDesk isn't notarized yet, so the first launch needs the steps described in [Install](#install).
 
 ## Privacy
 
-GridDesk has **no analytics or telemetry** and connects to nothing by itself. Only the speed test, when you start it, talks to Apple's servers (macOS's own `networkQuality`). Changing an app's volume needs the permission System Audio Recording, because GridDesk then plays that app's sound itself; nothing is recorded. When you switch something in the Security tab, macOS asks for your password in its own window; GridDesk never sees it. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
+GridDesk has **no analytics or telemetry** and connects to nothing by itself. Only the speed test, when you start it, talks to Apple's servers (macOS's own `networkQuality`). Changing an app's volume needs the permission System Audio Recording, because GridDesk then plays that app's sound itself; nothing is recorded. Turning the mouse wheel around needs the permission Accessibility, called System & App Protection Override since macOS 27.3. macOS describes it as full control of the Mac, because it has no smaller one for this; GridDesk receives scroll events only, no clicks and no keys, and stores none of them. When you switch something in the Security tab, macOS asks for your password in its own window; GridDesk never sees it. Everything stays on your Mac: settings are stored in macOS preferences and the layout in `~/Library/Application Support/GridDesk`.
 
 ## Uninstall
 

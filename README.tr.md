@@ -91,7 +91,7 @@ Menü çubuğundaki simgeye tıklayın. Görüntüler gerçek uygulamadan ve ger
 </td>
 <td align="center" valign="top" width="33%">
 <img src="docs/tr/panel-desktop.webp" width="270" alt="Masaüstü">
-<br><b>Masaüstü</b><br>Simge boyutu, aralık, etiketler, sıralama
+<br><b>Masaüstü</b><br>Simge boyutu, aralık, etiketler, sıralama ve Windows gibi dönen fare tekerleği
 </td>
 <td align="center" valign="top" width="33%">
 <img src="docs/tr/panel-security.webp" width="270" alt="Güvenlik">
@@ -200,13 +200,14 @@ defaults delete com.apple.finder CreateDesktop; killall Finder
 - **Sahne Yöneticisi / "Masaüstünü göstermek için duvar kâğıdını tıkla":** duvar kâğıdına yapılan tıklamaları Finder değil GridDesk karşılar, bu yüzden bu macOS özelliği GridDesk çalışırken farklı davranabilir.
 - Yığınlar (Stacks) gibi **yalnızca Finder'a özgü masaüstü özellikleri** kullanılamaz.
 - **Ekran Paylaşımı** panelden kapatılabilir; açmak için GridDesk, Sistem Ayarları'ndaki sayfayı açar. Gatekeeper, FileVault ve SIP yalnızca gösterilir, çünkü macOS uygulamaların bunları değiştirmesine izin vermez.
+- **Fare tekerleği Windows gibi dönsün** ayarı gerçek tekerleği olan farelerde çalışır. macOS, Magic Mouse'un yüzeyini trackpad gibi gördüğü için o aynı kalır. macOS 27.3'ten beri GridDesk için Sistem Korumalarını Geçersiz Kıl'ı seçin; Uygulama Seç ile kaydırma hareketi gelmez. Bir güncellemeden sonra macOS izni tanımazsa GridDesk'i o listeden silip yeniden ekleyin.
 - **PDF'ten Word'e** çeviri metni korur, sayfa düzenini ve resimleri korumaz.
 - **Office dosyaları** için Microsoft Word, Excel veya PowerPoint; WebP resimleri için `cwebp`; MP3, GIF ve sıra dışı video biçimleri için `ffmpeg` gerekir (`brew install webp ffmpeg`). Mac'inizde yapılamayan biçimler menüde görünmez.
 - GridDesk henüz noter onaylı değildir; ilk açılış için [Kurulum](#kurulum) bölümündeki adımları izleyin.
 
 ## Gizlilik
 
-GridDesk **hiçbir analiz veya telemetri** içermez ve kendiliğinden hiçbir yere bağlanmaz. Yalnızca siz başlattığınızda hız testi Apple'ın sunucularıyla konuşur (macOS'un kendi `networkQuality` aracı). Bir uygulamanın sesini değiştirmek Sistem Sesi Kaydı iznini gerektirir, çünkü o uygulamanın sesini GridDesk çalar; hiçbir şey kaydedilmez. Güvenlik sekmesinde bir şeyi değiştirdiğinizde macOS şifrenizi kendi penceresinde sorar, GridDesk şifreyi görmez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
+GridDesk **hiçbir analiz veya telemetri** içermez ve kendiliğinden hiçbir yere bağlanmaz. Yalnızca siz başlattığınızda hız testi Apple'ın sunucularıyla konuşur (macOS'un kendi `networkQuality` aracı). Bir uygulamanın sesini değiştirmek Sistem Sesi Kaydı iznini gerektirir, çünkü o uygulamanın sesini GridDesk çalar; hiçbir şey kaydedilmez. Fare tekerleğinin yönünü çevirmek Erişilebilirlik iznini gerektirir; bunun adı macOS 27.3'ten beri Sistem ve Uygulama Korumasını Geçersiz Kılma. macOS'te bunun için daha dar bir izin olmadığından bu izin Mac'in tam denetimi olarak anlatılır; GridDesk yalnızca kaydırma hareketlerini alır, tıklamaları ve tuşları almaz, hiçbirini de saklamaz. Güvenlik sekmesinde bir şeyi değiştirdiğinizde macOS şifrenizi kendi penceresinde sorar, GridDesk şifreyi görmez. Her şey Mac'inizde kalır: ayarlar macOS tercihlerinde, düzen ise `~/Library/Application Support/GridDesk` klasöründe saklanır.
 
 ## Kaldırma
 
